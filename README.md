@@ -19,11 +19,13 @@
 
 *The real Still interface in demo mode. Screenshots use sample data; preview mode never blocks apps or websites. Click any screenshot to open it at full size.*
 
-## New in Still 2.1.2
+## New in Still 2.1.3
 
-Still Guard releases every app block if antivirus deletes its script, instead of leaving apps blocked. [See the 2.1.2 release](https://github.com/limpy183-dev/Still/releases/tag/v2.1.2).
+Windows protection now starts on Windows Home PCs that have no AppLocker PowerShell module: Still Guard builds the app-blocking rules itself there. In Your progress, the period buttons also drive the total focus time, completed-session and daily-average cards. [See the 2.1.3 release](https://github.com/limpy183-dev/Still/releases/tag/v2.1.3).
 
-Earlier, in 2.1.1: quieter in the background, an Animation frame rate setting, your own end-of-session sound, and alarms that block only when you press **Let’s focus**. [See the 2.1.1 release](https://github.com/limpy183-dev/Still/releases/tag/v2.1.1).
+Earlier, in 2.1.2: Still Guard releases every app block if antivirus deletes its script, instead of leaving apps blocked. [See the 2.1.2 release](https://github.com/limpy183-dev/Still/releases/tag/v2.1.2).
+
+In 2.1.1: quieter in the background, an Animation frame rate setting, your own end-of-session sound, and alarms that block only when you press **Let’s focus**. [See the 2.1.1 release](https://github.com/limpy183-dev/Still/releases/tag/v2.1.1).
 
 Earlier, in 2.1.0: backup export and import, weekly alerts, Enter to act on a focus session, a smoother focus ring, independent scrolling panes and Windows notifications with Still’s name and logo. [See the 2.1.0 release](https://github.com/limpy183-dev/Still/releases/tag/v2.1.0).
 

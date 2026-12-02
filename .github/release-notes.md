@@ -1,8 +1,7 @@
-## What's new in v2.1.2
+## What's new in v2.1.3
 
-- **No stuck blocks if antivirus deletes Still's script.** Still Guard now releases every app block at once when `policy.ps1` goes missing, and tells you why. Starting a new session puts the script back.
-- **Release without the script.** Uninstalling or repairing Still Guard, and ending a session, release app blocks with a copy of the release code built into the guard.
-- **Interrupted sessions keep their time.** In Your progress, a session that was interrupted counts the focus time up to the interruption.
+- **Windows protection starts on PCs without the AppLocker PowerShell module.** Some Windows builds ship without it and can't get it back (issue #3: "The specified module 'AppLocker' was not loaded"). On Windows Home, Still Guard now builds the app-blocking rules itself and hands them to Windows, with the same safety checks and the same release. PCs that have the module work exactly as before. Other editions without the module get a clear message.
+- **Progress period buttons drive the cards.** In Your progress, 7 / 30 / 90 days / All time now also change the total focus time and completed-session cards. On a period the third card shows your daily average; All time keeps This week.
 
 ## Install or update
 

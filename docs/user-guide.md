@@ -79,6 +79,8 @@ This blocks ordinary process launches regardless of whether they originate from 
 
 Requires an updated Windows 10 version 2004+ or Windows 11, x64, Windows PowerShell 5.1, .NET Framework 4.8, and the Microsoft Edge WebView2 Runtime (all normally included in current Windows installations). Older Windows 10 installations need the AppLocker edition-enforcement updates. Domain-joined and detected MDM-managed PCs, and PCs with existing application-control rules, are intentionally refused to avoid changing organizational security policy.
 
+Some Windows builds ship without the AppLocker PowerShell module (error: "The specified module 'AppLocker' was not loaded") and cannot get it back with DISM or SFC. Since 2.1.3, on Windows Home, Still Guard then builds the same rules itself and hands them to the same AppLocker service, so protection still starts. Other editions without the module show a clear message instead.
+
 Still adds explicit allow rules for unrelated executables and packages before adding its temporary deny rules; AppLocker otherwise defaults to denying unmatched applications. It verifies the effective policy before reporting a successful start. Cleanup removes only rules carrying Still's reserved name prefix and restores the prior collection mode when the collection has no other rules. Unrelated collections and concurrently added third-party rules are retained. A policy snapshot is stored before applying changes. Application Identity (`AppIDSvc`) is enabled for enforcement.
 
 ## Recovery and removal
