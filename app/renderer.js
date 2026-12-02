@@ -521,7 +521,7 @@ function focusMilliseconds(session, from = 0, to = now()) {
 
 function renderStats() {
   if (!presentationVisible || !['focus', 'history'].includes(page)) return;
-  const signature = JSON.stringify([page, historySignature, state.session, new Date(now()).toDateString(), new Date(now()).getTimezoneOffset(), state.session ? Math.floor(now() / 30000) : null, prefs.progressDays, prefs.progressMetric, prefs.dailyGoal, prefs.showIntentions]);
+  const signature = JSON.stringify([page, historySignature, state.session, new Date(now()).toDateString(), new Date(now()).getTimezoneOffset(), state.session ? Math.floor(now() / 30000) : null, prefs.progressDays, prefs.progressMetric, prefs.dailyGoal, prefs.showIntentions, historyView.days]);
   if (signature === lastStatsSignature) return;
   lastStatsSignature = signature;
   const records = [...state.history, ...(state.session ? [state.session] : [])];
@@ -538,17 +538,27 @@ function renderStats() {
 
   $$('.mini-bar').forEach((bar, i) => bar.style.height = `${Math.max(4, days[i].minutes / max * 38)}px`);
 
-  const total = Math.floor(records.reduce((sum, s) => sum + focusMilliseconds(s), 0) / 60000);
+  // The period buttons under "Your sessions" drive the three cards too, with the same cut-off as the list.
+  const period = historyView.days, since = period ? now() - period * 86400000 : 0;
+
+  const inPeriod = records.filter(s => s.startedAt >= since);
+
+  const total = Math.floor(inPeriod.reduce((sum, s) => sum + focusMilliseconds(s), 0) / 60000);
 
   $('#total-time').textContent = readableTime(total);
 
-  $('#total-completed').textContent = state.history.filter(s => s.outcome === 'completed').length;
+  $('#total-completed').textContent = inPeriod.filter(s => s.outcome === 'completed').length;
 
   const weekStart = new Date(day); weekStart.setDate(weekStart.getDate() - (weekStart.getDay() + 6) % 7);
 
   renderProgress();
 
-  $('#week-time').textContent = readableTime(Math.floor(records.reduce((sum, s) => sum + focusMilliseconds(s, +weekStart), 0) / 60000));
+  // With a period chosen, the third card is that period's daily average; "All time" keeps this week.
+  $('#week-label').textContent = period ? 'Daily average' : 'This week';
+
+  $('#week-note').textContent = period ? `Over the last ${period} days` : 'A little space, every day';
+
+  $('#week-time').textContent = readableTime(period ? Math.floor(total / period) : Math.floor(records.reduce((sum, s) => sum + focusMilliseconds(s, +weekStart), 0) / 60000));
 
 }
 
@@ -764,7 +774,7 @@ function renderHistoryList() {
   $('#history-list').innerHTML = shown.length ? shown.map(s => `<div class="history-row"><span class="history-symbol" data-color="${intentionColor(intentionLabel(s))}">${icon(s.outcome === 'completed' ? 'check' : 'clock')}</span><div><h3>${escapeHtml(s.intention || 'Time to focus')}</h3><p>${new Date(s.startedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })} · ${new Date(s.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${s.alarm ? 'From an alarm · nothing blocked' : `${s.apps.length} apps / websites put on hold`}</p></div><strong>${Math.floor(focusMilliseconds(s) / 60000)}m</strong><span class="history-outcome${s.outcome !== 'completed' ? ' early' : ''}">${escapeHtml(({ completed: 'Completed', 'ended-early': 'Ended early', failed: 'Not started', interrupted: 'Interrupted', recovered: 'Recovered' })[s.outcome] || s.outcome)}</span><div class="history-actions"><button class="text-button" data-history-action="${s.archived ? 'restore' : 'archive'}" data-id="${escapeHtml(s.id)}" ${state.unavailable ? 'disabled' : ''}>${s.archived ? 'Restore' : 'Archive'}</button><button class="text-button danger" data-history-action="delete" data-id="${escapeHtml(s.id)}" ${state.unavailable ? 'disabled' : ''}>Delete</button></div></div>`).join('') : filtered ? empty('No sessions match these filters.', 'Try a different search, period, or outcome.', 'leaf') : empty('No sessions in this view.', 'Your saved sessions will appear here. Try another view to find archived sessions.', 'leaf');
 }
 
-const refreshHistory = () => { historyView.page = 0; renderHistoryList(); };
+const refreshHistory = () => { historyView.page = 0; renderHistoryList(); renderStats(); };
 $('#history-search').oninput = event => { historyView.search = event.target.value; refreshHistory(); };
 $('#history-outcome').onchange = event => { historyView.outcome = event.target.value; refreshHistory(); };
 $('#history-sort').onchange = event => { historyView.sort = event.target.value; refreshHistory(); };

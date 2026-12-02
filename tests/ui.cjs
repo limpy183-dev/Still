@@ -153,6 +153,16 @@ async function run() {
     await window.locator('[data-page="history"]').click();
     assert.equal(await window.locator('#daily-goal').inputValue(), '25');
     assert.equal(await window.locator('.trend-bar').count(), 7);
+    // The period buttons drive the three cards: a 40-day-old session counts only under 90 days and All time.
+    await window.evaluate(() => { const [first] = state.history, startedAt = first.startedAt - 40 * 86400000; state.history.push({ ...first, id: 'old', startedAt, endsAt: startedAt + 900 * 60000, finishedAt: startedAt + 900 * 60000 }); });
+    for (const [days, completed, label] of [['30', '1', 'Daily average'], ['90', '2', 'Daily average'], ['0', '2', 'This week']]) {
+      await window.locator(`[data-history-days="${days}"]`).click();
+      assert.equal(await window.locator('#total-completed').innerText(), completed);
+      assert.equal(await window.locator('#week-label').textContent(), label);
+      assert.equal((await window.locator('#total-time').innerText()).startsWith('15h'), completed === '2');
+      if (days === '90') assert.equal(await window.locator('#week-time').innerText(), '10m');
+    }
+    await window.evaluate(() => { state.history.pop(); renderHistory(); });
     await window.locator('[data-history-action="delete"]').click();
     await window.locator('#confirm-cancel').click();
     assert.equal(await window.locator('.history-row').count(), 1);
