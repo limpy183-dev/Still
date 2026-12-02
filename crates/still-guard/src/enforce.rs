@@ -1,7 +1,7 @@
 //! The Windows side of the guard: AppLocker rules through `policy.ps1`, browser policy in the registry
 //! (`native/Websites.cs`), target checks and file protection. The PowerShell script is the original, unchanged;
 //! releasing uses `release.ps1`, a built-in copy of its release code.
-use crate::guard::Enforcer;
+use crate::{applock, guard::Enforcer};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 use std::{
@@ -61,17 +61,24 @@ pub fn run(program: &Path, args: &[String]) -> Result<String, String> {
     if status.success() { Ok(stdout) } else { Err(format!("{stderr} {stdout}").trim().to_string()) }
 }
 
-/// Runs `policy.ps1` (from `directory`) with an action and an optional payload.
+/// Runs `policy.ps1` (from `directory`) with an action and an optional payload. On a Windows without the AppLocker
+/// PowerShell module the script cannot run, so the guard does the same work itself (`applock`).
 pub fn run_policy(directory: &Path, data: &Path, action: &str, payload: Option<&Value>) -> Result<(), String> {
-    run_script(&directory.join("policy.ps1"), data, action, payload)
+    if !applock::module_present() {
+        return applock::run_action(data, action, payload);
+    }
+    run_script(&directory.join("policy.ps1"), data, action, payload).or_else(|error| if applock::module_missing(&error) { applock::run_action(data, action, payload) } else { Err(error) })
 }
 
 /// Releases Still's AppLocker rules with the release script built into this exe, so antivirus deleting or
 /// quarantining `policy.ps1` can never leave apps blocked. `data` is SYSTEM/administrator-only, so the copy can't be swapped.
 pub fn release_rules(data: &Path) -> Result<(), String> {
+    if !applock::module_present() {
+        return applock::run_action(data, "clear", None);
+    }
     let script = data.join("release.ps1");
     std::fs::write(&script, include_str!("release.ps1")).map_err(|e| e.to_string())?;
-    run_script(&script, data, "clear", None)
+    run_script(&script, data, "clear", None).or_else(|error| if applock::module_missing(&error) { applock::run_action(data, "clear", None) } else { Err(error) })
 }
 
 fn run_script(script: &Path, data: &Path, action: &str, payload: Option<&Value>) -> Result<(), String> {
@@ -245,7 +252,8 @@ impl Enforcer for WindowsEnforcer {
     }
 
     fn intact(&self) -> bool {
-        self.install_dir.join("policy.ps1").is_file()
+        // Without the AppLocker PowerShell module the guard does not use the script at all.
+        self.install_dir.join("policy.ps1").is_file() || !applock::module_present()
     }
 
     fn validate_target(&self, app: &mut TargetApp) -> Result<(), String> {

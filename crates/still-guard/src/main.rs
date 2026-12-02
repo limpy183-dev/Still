@@ -2,6 +2,7 @@
 // administrator, and the browser's native-messaging host. The Rust port of native/Guard.cs.
 #![windows_subsystem = "windows"]
 
+mod applock;
 mod cli;
 mod enforce;
 mod guard;

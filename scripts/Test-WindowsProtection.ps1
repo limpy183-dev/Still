@@ -1,8 +1,10 @@
-param([switch]$RunLiveTest, [switch]$Website)
+param([switch]$RunLiveTest, [switch]$Website, [switch]$NativeAppLocker)
 # Live check of the Rust Still Guard: installs it as the StillFocusGuard service and blocks only a generated harmless executable
 # for one minute. If a Still Guard is already installed (for example the Electron app's C# guard), it is set aside, replaced by
 # the Rust guard for the test, and put back afterwards. -Website also blocks example.com in Chrome/Edge, which needs Chrome or
-# Edge open with the Still companion connected.
+# Edge open with the Still companion connected. -NativeAppLocker makes the guard use its own AppLocker mode (the one for a
+# Windows without the AppLocker PowerShell module, crates\still-guard\src\applock) instead of policy.ps1, by creating
+# %ProgramData%\Still\native-applock for the test and removing it afterwards. Windows Home only.
 $ErrorActionPreference = 'Stop'
 if (!$RunLiveTest) { throw 'This test installs Windows protection and temporarily blocks only a generated test executable. Run explicitly with -RunLiveTest in an elevated Windows PowerShell window.' }
 if (!([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Open Windows PowerShell as administrator to run the live test.' }
@@ -68,7 +70,13 @@ $previousService = Get-Service StillFocusGuard -ErrorAction SilentlyContinue
 $created = !$previousService
 $previousGuard = $null
 $testId = $null
+$nativeFlag = Join-Path $env:ProgramData 'Still\native-applock'
 try {
+    if ($NativeAppLocker) {
+        if ((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').EditionID -notlike 'Core*') { throw 'The guard''s own AppLocker mode is for Windows Home.' }
+        New-Item -ItemType Directory -Force (Split-Path $nativeFlag) | Out-Null
+        Set-Content -LiteralPath $nativeFlag -Value 'Test: use the guard''s own AppLocker mode.'
+    }
     if ($previousService) {
         if ($previousService.Status -ne 'Running') { Start-Service StillFocusGuard }
         if ((Wait-Guard).session) { throw 'An existing focus session is active. The test will not modify it.' }
@@ -140,6 +148,7 @@ try {
         if ($status -and $status.session -and $status.session.id -eq $testId) { Write-Warning 'The test session has not released. Use the documented administrator recovery command.' }
     }
     if ($running -and !$running.HasExited) { Stop-Process -Id $running.Id -ErrorAction SilentlyContinue }
+    if ($NativeAppLocker) { Remove-Item -LiteralPath $nativeFlag -Force -ErrorAction SilentlyContinue }
     if ($previousGuard) {
         try { Install-Guard (Join-Path $previousGuard 'Still.Guard.exe'); [void](Wait-Guard); Write-Output 'The previously installed guard is back in place.' }
         catch { Write-Warning "Could not put the previous guard back: $($_.Exception.Message). Reinstall it with: & '$previousGuard\Still.Guard.exe' --install $owner" }

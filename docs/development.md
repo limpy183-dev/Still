@@ -32,9 +32,21 @@ The Playwright checks start `Still.exe` in preview mode with a temporary profile
 
 The policy test uses the built app and a renamed copy as harmless fixtures. It checks deny/allow decisions using Windows' actual AppLocker evaluator, checks a Store package when available, and asserts the PC's local policy is unchanged. It does **not** install rules or prove kernel enforcement.
 
+**The guard's own AppLocker mode.** On a Windows without the AppLocker PowerShell module the guard cannot run `policy.ps1`, so `crates/still-guard/src/applock/` does the same work in Rust (Windows Home only): `identity.rs` the hashes and signer names a rule matches, `csp.rs` the AppLocker configuration service through WMI, `mod.rs` the rules, safety checks, enforcement check and release. It is used only when the module is missing (or when `%ProgramData%\Still\native-applock` exists, to test it). Two comparisons with the cmdlets run on a PC that has them, because the cmdlets are the reference:
+
+```powershell
+powershell -File tests\applocker-fixtures.ps1     # hash, signer, product, binary name of ~150 executables, as the cmdlets report them
+powershell -File tests\applocker-rules.ps1        # the rules policy.ps1 previews for a signed app, awkward names and a Store app
+$env:STILL_APPLOCKER_FIXTURES = (Resolve-Path test-results\applocker-fixtures.json)
+$env:STILL_APPLOCKER_PREVIEW = (Resolve-Path test-results\applocker-rules\case.json)
+cargo test -p still-guard --release -- --ignored fixtures rules_match --nocapture
+```
+
+Writing to the AppLocker service needs SYSTEM, so only `Test-WindowsProtection.ps1 -RunLiveTest -NativeAppLocker` (below) exercises that part.
+
 The UI test covers selection, search, saved groups, setup, active-session immutability, rejecting early release, cancellation, window reload, reduced motion, compact layout, natural timer expiry, and session history. Screenshots are saved to `test-results/`.
 
-**Live protection:** `scripts/Test-WindowsProtection.ps1 -RunLiveTest` (elevated Windows PowerShell, after `npm run build`) installs the built guard as the `StillFocusGuard` service and blocks only a generated harmless executable for one minute: launch denial, the service being killed and restarted mid-session, expiry and release. If a Still Guard is already installed it is set aside and put back at the end. Add `-Website` to also check browser blocking (Chrome or Edge open with the Still companion connected). It leaves its one-minute session in the history. Don't run it unless you mean to. Version 2.0.0 passed it, a live website session and a real restart during a session; see [the Rust rewrite](rust-port.md#verification).
+**Live protection:** `scripts/Test-WindowsProtection.ps1 -RunLiveTest` (elevated Windows PowerShell, after `npm run build`) installs the built guard as the `StillFocusGuard` service and blocks only a generated harmless executable for one minute: launch denial, the service being killed and restarted mid-session, expiry and release. If a Still Guard is already installed it is set aside and put back at the end. Add `-Website` to also check browser blocking (Chrome or Edge open with the Still companion connected), and `-NativeAppLocker` to make the guard use its own AppLocker mode (see above) instead of `policy.ps1`. It leaves its one-minute session in the history. Don't run it unless you mean to. Version 2.0.0 passed it, a live website session and a real restart during a session; see [the Rust rewrite](rust-port.md#verification).
 
 ## Source map
 
@@ -44,6 +56,7 @@ The UI test covers selection, search, saved groups, setup, active-session immuta
 - `crates/still-setup/`: Still Setup (install, update, uninstall) and its screen.
 - `app/`: the screens (HTML, CSS, JavaScript), embedded into `Still.exe`, and `app/browser-extension/`, the browser companion.
 - `native/policy.ps1`: generation, verification, application, and removal of AppLocker rules (run by the guard).
+- `crates/still-guard/src/applock/`: the same work in Rust for a Windows Home without the AppLocker PowerShell module.
 - `native/discover.ps1`: read-only desktop and Store app discovery, used only if the native scan finds nothing.
 - `installer/`: the installer's fonts, icon and manifest.
 - `tests/`: website-rule unit tests, policy tests, and Playwright checks of the app and installer.
