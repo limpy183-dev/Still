@@ -200,9 +200,15 @@ pub async fn import(app: &Rc<App>) -> Result<Value, String> {
     let sessions: Vec<Value> = loaded.history.into_iter().filter(|s| s["id"].as_str().is_some_and(|id| !known.contains(id))).collect();
     let (alert_count, session_count) = (loaded.alerts.len(), sessions.len());
     app.save_preferences(&loaded.prefs).await?;
+    // Limits go through the same gate as the Time limits page: looser ones wait, or stay as they are under a password.
+    let mut limits_kept = false;
+    if let Some(limits) = loaded.prefs.get("websiteLimits") {
+        let answer = app.set_limits(&json!({ "limits": limits, "pause": loaded.prefs["limitPause"] })).await?;
+        limits_kept = answer["needsPassword"] == true;
+    }
     alerts.restore(loaded.alerts, sessions).await?;
     app.tray_label();
-    Ok(json!({ "alerts": alert_count, "sessions": session_count }))
+    Ok(json!({ "alerts": alert_count, "sessions": session_count, "limitsKept": limits_kept }))
 }
 
 #[cfg(test)]

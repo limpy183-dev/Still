@@ -78,6 +78,8 @@ pub struct GuardState {
     pub history: Vec<FocusSession>,
     #[serde(default)]
     pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lock: Option<crate::lock::Lock>,
 }
 
 static APPX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^appx:[a-zA-Z0-9.\-_]+_[a-zA-Z0-9]+$").unwrap());

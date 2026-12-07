@@ -290,7 +290,7 @@ fn remove_guard(data: bool) -> Result<(), String> {
     }
     match run_elevated_script(&script) {
         Ok(0) => Ok(()),
-        Ok(_) => Err("Windows protection could not be removed. Finish any active focus session and try again, or switch off \"Remove Windows protection\".".into()),
+        Ok(_) => Err("Windows protection could not be removed. Finish any active focus session, remove any password in Still’s Settings, and try again, or switch off \"Remove Windows protection\".".into()),
         Err(e) if e.raw_os_error() == Some(1223) => Err("Windows protection needs administrator approval to be removed. Try again, or switch off \"Remove Windows protection\" to keep it.".into()),
         Err(e) => Err(e.to_string()),
     }

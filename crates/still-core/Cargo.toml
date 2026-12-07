@@ -15,6 +15,7 @@ base64 = "0.23"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"
+windows = { version = "0.62", features = ["Win32_Security_Cryptography"] }
 
 [dev-dependencies]
 chrono-tz = "0.10"

@@ -39,6 +39,20 @@ The packaged app creates a **Still Focus** Start Menu shortcut so Windows can id
 
 Chrome and Edge website selections, logos, custom block screens, redirects, and scheduled website blocks are supported. Set up the browser companion once in Settings. The companion also works on its own, from its toolbar icon, in any Chrome or Edge browser. See [website setup, enforcement, and limits](website-blocking.md).
 
+## Harder to undo
+
+**A pause before you quit** (at the top of **Time limits**, off unless you turn it on): choose a wait of 1–120 minutes. Anything stricter applies at once. Anything looser (more time, a removed website, a later bedtime, a shorter wait, or turning the pause off) happens after the wait. **Keep my current limits** cancels it. A waiting change applies only while Still is open; the system tray counts.
+
+**A password someone else keeps** (in **Settings**, under Windows protection): have someone you trust type a password of 6–128 characters, and don't watch. It needs Windows protection, so setting it may ask for an administrator. While it is set:
+
+- Ending a session early needs the password, and then ends it at once.
+- Loosening a daily limit or bedtime needs the password.
+- Blocking alarms can't be snoozed, and protection can't be removed.
+
+Whoever sets it gets a **recovery code**, shown once, that works anywhere the password does. If both are lost, **I don't have the password** lifts the lock after 24 hours (**Keep the password** cancels that). Five wrong tries pause further ones for five minutes.
+
+Neither is unbreakable. Daily limits are enforced by the browser companion, so turning the companion off or using another browser gets around them, and a Windows administrator can release everything (see [recovery and removal](#recovery-and-removal)).
+
 ## To-do list
 
 Open **To-do list** in the sidebar. Type `/` at the start of a line or after a space to choose a checkbox, tick circle, bullet, numbered item, heading, or note. Keep typing to filter; use the arrow keys and Enter or click a format. Escape dismisses the menu. Enter creates another line, and Backspace on an empty line removes it. Checkboxes and circles can be checked off independently.
@@ -85,7 +99,7 @@ Still adds explicit allow rules for unrelated executables and packages before ad
 
 ## Recovery and removal
 
-Normally, finish a session and use **Settings → Remove protection service**. Reopening **Enable Windows protection** reconnects an existing stopped guard belonging to the same account.
+Normally, finish a session and use **Settings → Remove protection service**. If a password is set, remove it first. Reopening **Enable Windows protection** reconnects an existing stopped guard belonging to the same account.
 
 If the UI cannot connect, open Windows Services and check **Still Focus Guard**. If Windows refuses to release rules, the guard reports the error and retries. An administrator can use this emergency command in an **elevated PowerShell** window:
 
@@ -93,7 +107,7 @@ If the UI cannot connect, open Windows Services and check **Still Focus Guard**.
 & "$env:ProgramFiles\Still Guard\Still.Guard.exe" --recover
 ```
 
-This deliberately overrides a session, stops and unregisters Still Guard, and removes Still's rules. It does not erase preferences/history or delete unrelated application-control rules. `--uninstall` refuses an unexpired session. If a service is being deleted, close Windows Services before reinstalling. A full disk or damaged Windows application-control components must be repaired before rule cleanup can succeed.
+This deliberately overrides a session and any password, stops and unregisters Still Guard, and removes Still's rules. It does not erase preferences/history or delete unrelated application-control rules. `--uninstall` refuses an unexpired session. If a service is being deleted, close Windows Services before reinstalling. A full disk or damaged Windows application-control components must be repaired before rule cleanup can succeed.
 
 ## Data and security
 

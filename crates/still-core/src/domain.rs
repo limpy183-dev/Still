@@ -133,6 +133,11 @@ pub fn validate_preferences(value: &Value) -> R<Value> {
     o.insert("newThings".into(), Value::Array(new_things));
     o.insert("blockScreen".into(), websites::screen(v("blockScreen"), &[])?);
     o.insert("websiteLimits".into(), websites::limits(v("websiteLimits")));
+    // "A pause before you quit" for daily limits: minutes a looser setting waits (0 = off), and the one now waiting.
+    let wait = |value: Option<&Value>| num(round(number_or(value, 0.0)).min(120.0).max(0.0));
+    o.insert("limitPause".into(), wait(v("limitPause")));
+    let pending = v("limitPending").and_then(|p| integer(prop(p, "at")).filter(|at| *at > 0).map(|at| json!({ "limits": websites::limits(prop(p, "limits")), "pause": wait(prop(p, "pause")), "at": at })));
+    o.insert("limitPending".into(), pending.unwrap_or(Value::Null));
     let todo_types = ["checkbox", "circle", "bullet", "number", "heading", "note"];
     let todos: Vec<Value> = list(value, "todos")
         .iter()
@@ -287,6 +292,16 @@ mod tests {
             assert_eq!(validate_preferences(&json!({ "textSize": size })).unwrap()["textSize"], 100);
         }
         assert_eq!(validate_preferences(&json!({ "highContrast": "yes", "readableFont": 1, "strongFocus": "true" })).unwrap()["highContrast"], false);
+    }
+
+    #[test]
+    fn the_limit_pause_is_bounded_and_off_by_default() {
+        let empty = validate_preferences(&json!({})).unwrap();
+        assert_eq!((&empty["limitPause"], &empty["limitPending"]), (&json!(0), &Value::Null));
+        let kept = validate_preferences(&json!({ "limitPause": 999, "limitPending": { "pause": -3, "at": 1_800_000_000_000i64, "limits": { "sites": [{ "domain": "localhost" }] } } })).unwrap();
+        assert_eq!((&kept["limitPause"], &kept["limitPending"]["pause"], &kept["limitPending"]["at"]), (&json!(120), &json!(0), &json!(1_800_000_000_000i64)));
+        assert_eq!(kept["limitPending"]["limits"]["sites"], json!([]));
+        assert_eq!(validate_preferences(&json!({ "limitPending": { "at": "soon" } })).unwrap()["limitPending"], Value::Null);
     }
 
     #[test]

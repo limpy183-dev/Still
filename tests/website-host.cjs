@@ -38,6 +38,12 @@ async function run() {
     const websiteLimits = { bedtime: { from: '22:00', to: '07:00' }, sites: [{ domain: 'youtube.com', minutes: 30, bedtime: true }] };
     await fs.writeFile(prefs + '.tmp', JSON.stringify({ todos: [], websiteLimits })); await fs.rename(prefs + '.tmp', prefs);
     assert.deepEqual((await message(4)).limits, websiteLimits);
+    // With a password set, the guard's copy of the limits wins, whatever preferences.json is edited to say.
+    const held = { bedtime: { on: true, from: '21:00', to: '07:00' }, sites: [{ domain: 'youtube.com', minutes: 5, bedtime: true }] };
+    await fs.writeFile(file + '.tmp', JSON.stringify({ session: null, lock: { limits: held } })); await fs.rename(file + '.tmp', file);
+    assert.deepEqual((await message(5)).limits, held);
+    await fs.writeFile(prefs + '.tmp', JSON.stringify({ todos: [], websiteLimits: { sites: [] } })); await fs.rename(prefs + '.tmp', prefs);
+    await new Promise(resolve => setTimeout(resolve, 200)); assert.equal(messages.length, 5, 'Editing preferences by hand changes nothing');
     child.stdin.end(); const [code] = await once(child, 'exit'); assert.equal(code, 0);
     console.log('Native messaging passed: initial state, atomic saves, large artwork, change-only delivery, corrupt-state retention, release, daily limits and clean exit.');
   } finally {

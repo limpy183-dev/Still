@@ -107,7 +107,7 @@ Use `/` to choose a checkbox, tick circle, bullet, numbered item, heading, or no
 <details>
 <summary><strong>Website limits — daily allowances and a bedtime window</strong></summary>
 
-Choose a daily allowance and whether bedtime applies to each website. These limits work outside focus sessions and remain editable in Still.
+Choose a daily allowance and whether bedtime applies to each website. These limits work outside focus sessions. You can make loosening them wait, or need a [password someone else keeps](docs/user-guide.md#harder-to-undo).
 
 [![Still website limits with per-site daily allowances and bedtime settings](docs/images/website-limits.png)](docs/images/website-limits.png)
 

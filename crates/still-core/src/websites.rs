@@ -142,6 +142,33 @@ pub fn limits(value: Option<&Value>) -> Value {
     json!({ "bedtime": bedtime, "sites": sites })
 }
 
+/// What may take effect right away when daily limits go from `old` to `new` (both from [`limits`]): everything that
+/// tightens, with `old` kept wherever `new` would give more time. It equals `new` when nothing is loosened.
+pub fn strictest(old: &Value, new: &Value) -> Value {
+    let minute = |time: &Value| time.as_str().and_then(|t| t.split_once(':')).map_or(0, |(h, m)| h.parse::<u32>().unwrap_or(0) * 60 + m.parse::<u32>().unwrap_or(0));
+    let asleep = |bedtime: &Value, now: u32| {
+        let (from, to) = (minute(&bedtime["from"]), minute(&bedtime["to"]));
+        bedtime["on"] == true && if from < to { now >= from && now < to } else { from > to && (now >= from || now < to) }
+    };
+    let covered = (0..1440).all(|now| !asleep(&old["bedtime"], now) || asleep(&new["bedtime"], now));
+    let list = |value: &Value| value["sites"].as_array().cloned().unwrap_or_default();
+    let (before, mut after) = (list(old), list(new));
+    for site in &mut after {
+        let Some(was) = before.iter().find(|was| was["domain"] == site["domain"]) else { continue };
+        let (held, asked) = (was["minutes"].as_i64().unwrap_or(0), site["minutes"].as_i64().unwrap_or(0));
+        if held != 0 && (asked == 0 || asked > held) {
+            site["minutes"] = json!(held);
+        }
+        if was["bedtime"] == true {
+            site["bedtime"] = json!(true);
+        }
+    }
+    // Removed websites go first, so the 100-website cap can never be what drops them.
+    let mut sites: Vec<Value> = before.into_iter().filter(|was| !after.iter().any(|site| site["domain"] == was["domain"])).collect();
+    sites.append(&mut after);
+    json!({ "bedtime": if covered { &new["bedtime"] } else { &old["bedtime"] }, "sites": sites })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -173,6 +200,30 @@ mod tests {
         assert!(screen(Some(&json!({ "image": format!("data:image/png;base64,{}", "A".repeat(180000)) })), &[]).is_err());
         assert_eq!(screen(None, &[]).unwrap()["mode"], "garden");
         assert!(screen(Some(&Value::Null), &[]).is_err());
+    }
+
+    #[test]
+    fn only_tighter_limits_take_effect_at_once() {
+        let config = |on: bool, from: &str, to: &str, sites: Value| limits(Some(&json!({ "bedtime": { "on": on, "from": from, "to": to }, "sites": sites })));
+        let site = |domain: &str, minutes: i64, bedtime: bool| json!({ "domain": domain, "minutes": minutes, "bedtime": bedtime });
+        let old = config(true, "22:00", "07:00", json!([site("youtube.com", 30, true), site("reddit.com", 0, false)]));
+        let tighter = config(true, "21:00", "08:00", json!([site("youtube.com", 15, true), site("reddit.com", 60, true), site("x.com", 5, false)]));
+        assert_eq!(strictest(&old, &tighter), tighter);
+        assert_eq!(strictest(&old, &old), old);
+        // More minutes, no limit at all, a shorter or switched-off bedtime and a removed website all wait.
+        for looser in [
+            config(true, "22:00", "07:00", json!([site("youtube.com", 45, true), site("reddit.com", 0, false)])),
+            config(true, "22:00", "07:00", json!([site("youtube.com", 0, true), site("reddit.com", 0, false)])),
+            config(true, "22:00", "07:00", json!([site("youtube.com", 30, false), site("reddit.com", 0, false)])),
+            config(true, "23:00", "07:00", json!([site("youtube.com", 30, true), site("reddit.com", 0, false)])),
+            config(true, "07:00", "22:00", json!([site("youtube.com", 30, true), site("reddit.com", 0, false)])),
+            config(false, "22:00", "07:00", json!([site("youtube.com", 30, true), site("reddit.com", 0, false)])),
+            config(true, "22:00", "07:00", json!([site("reddit.com", 0, false)])),
+        ] {
+            assert_eq!(strictest(&old, &looser), old, "{looser}");
+        }
+        let swapped = strictest(&old, &config(true, "22:00", "07:00", json!([site("youtube.com", 10, true), site("x.com", 5, false)])));
+        assert_eq!(swapped["sites"], json!([site("reddit.com", 0, false), site("youtube.com", 10, true), site("x.com", 5, false)]));
     }
 
     #[test]

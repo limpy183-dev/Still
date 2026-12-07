@@ -145,6 +145,9 @@ pub fn uninstall(recovery: bool) -> Result<(), String> {
     if !recovery && read_state().and_then(|s| s.session).is_some_and(|s| !s.expired(now_ms())) {
         return Err("Finish the active focus session before removing protection.".into());
     }
+    if !recovery && read_state().is_some_and(|s| s.lock.is_some()) {
+        return Err("A password is set. Remove it in Still’s Settings before removing protection.".into());
+    }
     let manager = manager()?;
     // Device-policy cleanup must run in the SYSTEM service, including administrator recovery.
     if data.join("csp-active").exists() {
@@ -171,11 +174,16 @@ pub fn uninstall(recovery: bool) -> Result<(), String> {
     let websites = WebsitePolicy::local_machine(&data).clear();
     policy.and(websites)?;
     if let Some(mut saved) = read_state() {
-        if let Some(mut session) = saved.session.take() {
-            session.outcome = Some("recovered".into());
-            session.finished_at = now_ms();
-            saved.history.insert(0, session);
-            trim_history(&mut saved);
+        // Only administrator recovery gets here with a password set, and it releases that too.
+        let unlocked = saved.lock.take().is_some();
+        let session = saved.session.take();
+        if unlocked || session.is_some() {
+            if let Some(mut session) = session {
+                session.outcome = Some("recovered".into());
+                session.finished_at = now_ms();
+                saved.history.insert(0, session);
+                trim_history(&mut saved);
+            }
             atomic_write(&data.join("state.json"), &serde_json::to_string(&saved).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         }
     }

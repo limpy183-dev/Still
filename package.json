@@ -17,6 +17,7 @@
     "test:startup": "node tests/startup.cjs",
     "test:todos": "node tests/todos.cjs",
     "test:backup": "node tests/backup.cjs",
+    "test:lock": "node tests/lock-ui.cjs",
     "test:new": "node tests/new-things.cjs",
     "test:alerts": "node tests/alerts-ui.cjs",
     "test:alerts-wake": "node tests/alerts-wake.cjs",

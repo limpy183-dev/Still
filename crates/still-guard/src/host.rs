@@ -35,7 +35,9 @@ fn snapshot(state: &GuardState, prefs: &Path) -> Option<Value> {
     let session = state.session.as_ref();
     let websites: Vec<String> = session.map(|s| s.apps.iter().filter(|a| a.is_website()).map(domain_of).collect::<Result<_, _>>()).transpose().ok()?.unwrap_or_default();
     let screen = session.and_then(|s| s.block_screen.as_ref()).map(|b| json!({ "mode": b.mode, "title": b.title, "text": b.text, "image": b.image, "redirect": b.redirect }));
-    Some(json!({ "sessionId": session.map(|s| s.id.clone()), "websites": websites, "screen": screen, "endsAt": session.map_or(0, |s| s.ends_at), "limits": limits(prefs) }))
+    // With a password set, the guard's copy is the one that counts: preferences.json can be edited by hand.
+    let limits = state.lock.as_ref().map_or_else(|| limits(prefs), |lock| lock.limits.clone());
+    Some(json!({ "sessionId": session.map(|s| s.id.clone()), "websites": websites, "screen": screen, "endsAt": session.map_or(0, |s| s.ends_at), "limits": limits }))
 }
 
 /// Tells the guard that the browser applied the rules for session `id` (connecting for up to 3 s, replying within 5 s).

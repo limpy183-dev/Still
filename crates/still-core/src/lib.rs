@@ -4,5 +4,6 @@ pub mod alerts;
 pub mod compat;
 pub mod domain;
 pub mod js;
+pub mod lock;
 pub mod session;
 pub mod websites;

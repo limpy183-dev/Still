@@ -15,7 +15,7 @@ use std::{
     sync::atomic::Ordering,
     time::Duration,
 };
-use still_core::{alerts::wake_task_xml, domain, js::str_of, session::now_ms};
+use still_core::{alerts::wake_task_xml, domain, js::str_of, lock, session::now_ms, websites as web_rules};
 use tokio::{sync::mpsc::{UnboundedReceiver, UnboundedSender}, task::spawn_local, time::sleep};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -76,7 +76,12 @@ struct DemoState {
     session: Option<Map<String, Value>>,
     history: Vec<Value>,
     revision: String,
+    lock: Option<lock::Lock>,
+    attempts: lock::Attempts,
 }
+
+/// Preferences that only `set_limits` may change.
+const LIMIT_KEYS: [&str; 3] = ["websiteLimits", "limitPause", "limitPending"];
 
 #[derive(Clone, Copy, PartialEq)]
 enum WakeAt {
@@ -97,6 +102,7 @@ pub struct App {
     next_alert_at: Cell<Option<i64>>,
     wake_at: Cell<WakeAt>,
     wake_queue: tokio::sync::Mutex<()>,
+    write_queue: tokio::sync::Mutex<()>,
     login: RefCell<Option<(bool, PathBuf)>>,
     download_url: RefCell<Option<String>>,
     polling: Cell<bool>,
@@ -142,6 +148,7 @@ pub fn run(mode: Mode, prefs: Preferences, ui: Ui, rx: UnboundedReceiver<CoreMsg
             next_alert_at: Cell::new(None),
             wake_at: Cell::new(WakeAt::Unset),
             wake_queue: tokio::sync::Mutex::new(()),
+            write_queue: tokio::sync::Mutex::new(()),
             login: RefCell::new(None),
             download_url: RefCell::new(None),
             polling: Cell::new(false),
@@ -317,18 +324,24 @@ impl App {
             }
             "install" => self.elevate("install").await,
             "uninstall" => {
-                if !self.status(false).await["session"].is_null() {
+                let current = self.status(false).await;
+                if !current["session"].is_null() {
                     return Err("Finish your session before removing protection.".into());
+                }
+                if !current["lock"].is_null() {
+                    return Err("Remove the password in Settings before removing protection.".into());
                 }
                 self.elevate("uninstall").await
             }
+            "setLimits" => self.set_limits(&arg(0)).await,
+            "holderLock" => self.holder_lock(&arg(0)).await,
             "discover" => {
                 let found = apps::discover_apps(false, &[]).await?;
                 Ok(Value::Array(apps::enrich(&found).await))
             }
             "browse" => self.browse().await,
             "start" => self.start_session(arg(0), false).await,
-            "requestUnlock" | "cancelUnlock" | "end" => self.session_command(name).await,
+            "requestUnlock" | "cancelUnlock" | "end" => self.session_command(name, arg(0).as_str()).await,
             "checkForUpdates" => self.check_for_updates().await,
             "downloadUpdate" => {
                 win::open_url(&domain::update_url(self.download_url.borrow().as_deref()));
@@ -382,8 +395,9 @@ impl App {
             if expired {
                 self.finish_demo("completed");
             }
+            lock::expire(&mut self.demo.borrow_mut().lock, now_ms());
             let demo = self.demo.borrow();
-            let value = json!({ "installed": demo.installed, "session": demo.session, "history": demo.history, "historyRevision": demo.revision, "error": null, "demo": true, "now": now_ms() });
+            let value = json!({ "installed": demo.installed, "session": demo.session, "history": demo.history, "historyRevision": demo.revision, "error": null, "demo": true, "now": now_ms(), "holderLock": true, "lock": demo.lock.as_ref().map(lock::Lock::summary) });
             drop(demo);
             return self.with_alarm_focus(value);
         }
@@ -398,6 +412,7 @@ impl App {
             return;
         }
         let current = self.status(false).await;
+        self.settle_limits(&current).await;
         if current.get("unavailable") != Some(&Value::Bool(true)) {
             let ended = !self.last_session.borrow().is_null() && current["session"].is_null();
             let custom = self.prefs()["sessionSound"].clone();
@@ -429,15 +444,133 @@ impl App {
     // ---- preferences, sign-in item, wake task ----
 
     pub(crate) async fn save_preferences(self: &Rc<Self>, value: &Value) -> Result<Value, String> {
-        let validated = domain::validate_preferences(value)?;
+        let mut validated = domain::validate_preferences(value)?;
+        // Daily limits change only through `set_limits`, so saving can't skip the pause or the password.
+        let current = self.prefs();
+        for key in LIMIT_KEYS {
+            validated[key] = current[key].clone();
+        }
         *self.prefs.borrow_mut() = Rc::new(validated.clone());
-        let (dir, copy) = (self.mode.user_data.clone(), validated.clone());
-        let text = serde_json::to_string_pretty(&validated).map_err(|e| e.to_string())?;
-        tokio::task::spawn_blocking(move || write_atomic(&dir.join("preferences.json"), &text).map(|()| save_new_things(&dir, &copy))).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
+        self.write_preferences().await?;
         if let Err(error) = self.reconcile_login() {
             eprintln!("Sign-in settings: {error}");
         }
         Ok(validated)
+    }
+
+    /// Writes the preferences as they are now; one write at a time, so an older one never lands last.
+    async fn write_preferences(&self) -> Result<(), String> {
+        let _turn = self.write_queue.lock().await;
+        let (dir, copy) = (self.mode.user_data.clone(), (*self.prefs()).clone());
+        let text = serde_json::to_string_pretty(&copy).map_err(|e| e.to_string())?;
+        tokio::task::spawn_blocking(move || write_atomic(&dir.join("preferences.json"), &text).map(|()| save_new_things(&dir, &copy))).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())
+    }
+
+    // ---- daily limits and the password ----
+
+    /// Saves the limits in force, the pause and what is waiting; answers with those three.
+    async fn store_limits(&self, limits: Value, pause: i64, pending: Value) -> Result<Value, String> {
+        let view = json!({ "websiteLimits": limits, "limitPause": pause, "limitPending": pending });
+        let mut next = (*self.prefs()).clone();
+        for key in LIMIT_KEYS {
+            next[key] = view[key].clone();
+        }
+        *self.prefs.borrow_mut() = Rc::new(next);
+        self.write_preferences().await?;
+        Ok(view)
+    }
+
+    /// The one way daily limits change. Tighter settings apply at once. Looser ones wait out "A pause before you quit",
+    /// or need the password when one is set (then they apply at once; without it the answer is `needsPassword`).
+    pub(crate) async fn set_limits(self: &Rc<Self>, request: &Value) -> Result<Value, String> {
+        let next = web_rules::limits(request.get("limits"));
+        let password = request["password"].as_str();
+        let lock = self.status(false).await["lock"].clone();
+        // Nothing awaits between reading the preferences and storing the result.
+        let prefs = self.prefs();
+        let pause = prefs["limitPause"].as_i64().unwrap_or(0);
+        if lock.is_object() {
+            if password.is_none() && web_rules::strictest(&lock["limits"], &next) != next {
+                return Ok(json!({ "needsPassword": true }));
+            }
+            self.guard_lock("setLimits", password, None, Some(&next)).await?;
+            return self.store_limits(next, pause, Value::Null).await;
+        }
+        let asked = request["pause"].as_i64().unwrap_or(pause).clamp(0, 120);
+        let (now_limits, now_pause) = match pause {
+            0 => (next.clone(), asked),
+            _ => (web_rules::strictest(&prefs["websiteLimits"], &next), asked.max(pause)),
+        };
+        if now_limits == next && now_pause == asked {
+            return self.store_limits(next, asked, Value::Null).await;
+        }
+        // Asking for no more than what is already waiting keeps its countdown; anything more starts it again.
+        let waiting = &prefs["limitPending"];
+        let covered = waiting.is_object() && web_rules::strictest(&waiting["limits"], &next) == next && asked >= waiting["pause"].as_i64().unwrap_or(0);
+        let at = waiting["at"].as_i64().filter(|_| covered).unwrap_or_else(|| now_ms() + pause * 60_000);
+        self.store_limits(now_limits, now_pause, json!({ "limits": next, "pause": asked, "at": at })).await
+    }
+
+    /// Applies a looser setting whose wait is over. With a password set, Still Guard's copy of the limits wins.
+    async fn settle_limits(self: &Rc<Self>, status: &Value) {
+        let prefs = self.prefs();
+        let (lock, waiting) = (&status["lock"], &prefs["limitPending"]);
+        let (limits, pause) = if lock.is_object() {
+            if prefs["websiteLimits"] == lock["limits"] && waiting.is_null() {
+                return;
+            }
+            (lock["limits"].clone(), prefs["limitPause"].as_i64())
+        } else {
+            if waiting["at"].as_i64().is_none_or(|at| now_ms() < at) {
+                return;
+            }
+            (waiting["limits"].clone(), waiting["pause"].as_i64())
+        };
+        match self.store_limits(limits, pause.unwrap_or(0), Value::Null).await {
+            Ok(view) => self.emit("limits-changed", &view),
+            Err(error) => eprintln!("Daily limits: {error}"),
+        }
+    }
+
+    /// Sends a lock request to Still Guard (or the preview's stand-in).
+    async fn guard_lock(self: &Rc<Self>, command: &str, password: Option<&str>, code: Option<&str>, limits: Option<&Value>) -> Result<(), String> {
+        if !self.mode.demo {
+            return self.guard.mutate(json!({ "command": command, "password": password, "code": code, "limits": limits })).await.map(|_| ()).map_err(|e| e.message);
+        }
+        let mut demo = self.demo.borrow_mut();
+        let demo = &mut *demo;
+        lock::command(&mut demo.lock, &mut demo.attempts, command, password, code, limits, now_ms())
+    }
+
+    /// Settings → "A password someone else keeps": set, remove, or ask for it to lift without one.
+    async fn holder_lock(self: &Rc<Self>, request: &Value) -> Result<Value, String> {
+        let password = request["password"].as_str();
+        let mut code = Value::Null;
+        match request["action"].as_str() {
+            Some("set") => {
+                let mut current = self.status(false).await;
+                if !self.mode.demo && current["holderLock"] != true {
+                    if !current["session"].is_null() {
+                        return Err("Finish your focus session first, so Windows protection can be updated for the password.".into());
+                    }
+                    current = self.elevate("install").await?;
+                    if current["holderLock"] != true {
+                        return Err("Windows protection is not ready. Update it in Settings, then try again.".into());
+                    }
+                }
+                let new_code = lock::recovery_code();
+                let limits = self.prefs()["websiteLimits"].clone();
+                self.guard_lock("setLock", password, Some(&new_code), Some(&limits)).await?;
+                let pause = self.prefs()["limitPause"].as_i64().unwrap_or(0);
+                self.store_limits(limits, pause, Value::Null).await?;
+                code = json!(new_code);
+            }
+            Some("remove") => self.guard_lock("removeLock", password, None, None).await?,
+            Some("reset") => self.guard_lock("requestLockReset", None, None, None).await?,
+            Some("cancelReset") => self.guard_lock("cancelLockReset", None, None, None).await?,
+            _ => return Err("Invalid password request.".into()),
+        }
+        Ok(json!({ "status": self.status(false).await, "recoveryCode": code }))
     }
 
     /// "Open Still when I sign in": the per-user Run entry, changed only when its value or the executable path changes.
@@ -603,13 +736,20 @@ impl App {
         Ok(self.status(false).await)
     }
 
-    async fn session_command(self: &Rc<Self>, command: &str) -> Result<Value, String> {
+    async fn session_command(self: &Rc<Self>, command: &str, password: Option<&str>) -> Result<Value, String> {
         if !self.mode.demo {
-            return self.guard.mutate(json!({ "command": command })).await.map_err(|e| e.message);
+            return self.guard.mutate(json!({ "command": command, "password": password })).await.map_err(|e| e.message);
         }
         self.guard.invalidate();
         {
             let mut demo = self.demo.borrow_mut();
+            let demo_state = &mut *demo;
+            let locked = demo_state.lock.is_some();
+            if command == "end" && demo_state.session.is_some() {
+                if let Some(held) = &demo_state.lock {
+                    held.check(password, &mut demo_state.attempts, now_ms())?;
+                }
+            }
             let Some(session) = demo.session.as_mut() else { return Err("No active session.".into()) };
             let delay = session["unlockDelayMinutes"].as_i64().unwrap_or(0);
             let unlock_at = session.get("unlockAt").and_then(Value::as_i64).unwrap_or(0);
@@ -621,7 +761,7 @@ impl App {
                     session.insert("unlockAt".into(), json!(0));
                 }
                 "end" => {
-                    if delay > 0 && (unlock_at == 0 || now_ms() < unlock_at) {
+                    if !locked && delay > 0 && (unlock_at == 0 || now_ms() < unlock_at) {
                         return Err("The release waiting period has not finished.".into());
                     }
                     drop(demo);
@@ -643,6 +783,9 @@ impl App {
         if snoozing {
             if self.demo.borrow().session.as_ref().is_some_and(|s| s.get("scheduledEndsAt").and_then(Value::as_i64).unwrap_or(0) == 0) {
                 return Err("Only an alarm session can be snoozed.".into());
+            }
+            if self.demo.borrow().lock.is_some() {
+                return Err("A password is set, so this session can’t be snoozed.".into());
             }
             self.finish_demo("snoozed");
         }

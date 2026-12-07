@@ -57,6 +57,7 @@ function browserPreview() {
     bootstrap: async () => ({ ...(await status()), preferences: {}, apps: sampleApps }), status,
 
     savePreferences: async value => value, discover: async () => sampleApps, browse: async () => [],
+    setLimits: async ({ limits, pause }) => ({ websiteLimits: limits, limitPause: pause, limitPending: null }), holderLock: async () => { throw Error('The password is available in the Windows app.'); },
     install: async () => { current.installed = true; return status(); },
 
     uninstall: async () => { current.installed = false; return status(); },
@@ -351,7 +352,7 @@ function applyStatus(value) {
 }
 function refreshStatus() {
   if (!presentationVisible) return;
-  const signature = JSON.stringify([state.installed, state.unavailable, state.session, state.error, historySignature]);
+  const signature = JSON.stringify([state.installed, state.unavailable, state.session, state.error, state.lock, historySignature]);
   if (signature !== lastSignature) { lastSignature = signature; renderSession(); renderApps(); if (page === 'history') renderHistory(); else renderStats(); }
   updateTimer();
 
@@ -388,7 +389,7 @@ function renderSession() {
     $('#active-description').textContent = `${session.apps.length} apps / websites on hold. Your attention is yours again.`;
     $('#active-end').textContent = `Until ${new Date(session.endsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
 
-    $('#unlock-info').hidden = !session.unlockAt;
+    $('#unlock-info').hidden = !session.unlockAt || !!state.lock;
 
   } else { $('#delay-enabled').checked = prefs.delayEnabled; $('#delay').value = prefs.delay; }
 
@@ -402,9 +403,10 @@ function renderSession() {
 
   $('#install-guard').hidden = state.installed; $('#remove-guard').hidden = !state.installed;
 
-  $('#remove-guard').disabled = !!session;
+  $('#remove-guard').disabled = !!session || !!state.lock;
+  updateLimitLock(); renderHolderLock();
 
-  $('#delay-note').textContent = session ? (session.unlockDelayMinutes ? 'Your waiting period is locked for this session.' : 'No waiting period for this session.') : prefs.delayEnabled ? 'Set before you start. Fixed while you focus.' : 'You can end your session immediately.';
+  $('#delay-note').textContent = state.lock ? 'A password is set: only it ends a session early.' : session ? (session.unlockDelayMinutes ? 'Your waiting period is locked for this session.' : 'No waiting period for this session.') : prefs.delayEnabled ? 'Set before you start. Fixed while you focus.' : 'You can end your session immediately.';
 
   $('#connection-banner').hidden = !(state.error || (state.unavailable && session));
 
@@ -474,6 +476,7 @@ function updateTimer() {
   updateFocusRing();
   if (!presentationVisible) return;
   setText($('#date-label'), new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }));
+  updateLimitCountdown();
   if (page !== 'focus') return;
   const session = state.session;
 
@@ -486,10 +489,11 @@ function updateTimer() {
 
   if (!session) setText(label, 'Start focusing');
   else if (session.phase === 'releasing') setText(label, 'Releasing your distractions…');
+  else if (state.lock) setText(label, 'End with password');
   else if (session.unlockAt && now() < session.unlockAt) setText(label, `Release available in ${formatClock(session.unlockAt - now())}`);
   else if (session.unlockAt || !session.unlockDelayMinutes) setText(label, 'End focus session');
   else setText(label, `Request to end · ${session.unlockDelayMinutes} min wait`);
-  if (session?.unlockAt) {
+  if (session?.unlockAt && !state.lock) {
 
     setText($('#unlock-countdown'), now() < session.unlockAt ? formatClock(session.unlockAt - now()) : 'You can end your session now.');
     $('#start-button').disabled = busy || state.unavailable || session.phase !== 'active' || now() < session.unlockAt;
@@ -799,11 +803,63 @@ function setupProtection() {
 
 }
 
+// Resolves to what was typed, or null if the dialog was dismissed.
+function askPassword(title, body, label = 'Continue', choosing = false) {
+  const dialog = $('#password-dialog'), input = $('#password-input'), again = $('#password-repeat'), error = $('#password-error');
+  $('#password-title').textContent = title; $('#password-body').textContent = body; $('#password-accept').textContent = label;
+  $('#password-label').textContent = choosing ? 'New password (at least 6 characters)' : 'Password or recovery code';
+  $('#password-repeat-field').hidden = !choosing; error.textContent = ''; input.value = again.value = '';
+  return new Promise(resolve => {
+    let typed = null;
+    $('#password-form').onsubmit = event => {
+      event.preventDefault();
+      if (!input.value) return input.focus();
+      if (choosing && input.value.length < 6) return error.textContent = 'Use at least 6 characters.';
+      if (choosing && input.value !== again.value) return error.textContent = 'The two don’t match.';
+      typed = input.value; dialog.close();
+    };
+    dialog.addEventListener('close', () => { input.value = again.value = ''; resolve(typed); }, { once: true });
+    dialog.showModal(); input.focus();
+  });
+}
+
+async function endWithPassword() {
+  const password = await askPassword('End this session early?', 'A password is set, so only it can end your session before the timer does.', 'End session');
+  if (password !== null) act(async () => { applyStatus(await api.end(password)); toast('A little focus goes a long way. Welcome back.'); }, $('#start-button'));
+}
+
+// Settings → "A password someone else keeps".
+function renderHolderLock() {
+  const lock = state.lock;
+  $('#holder-status').textContent = lock ? 'PASSWORD SET' : 'OFF';
+  $('#holder-set').hidden = !!lock; $('#holder-remove').hidden = $('#holder-reset').hidden = !lock;
+  $('#holder-reset').textContent = lock?.resetAt ? 'Keep the password' : 'I don’t have the password';
+  $('#holder-reset-note').hidden = !lock?.resetAt;
+  if (lock?.resetAt) $('#holder-reset-note').textContent = `The password lifts by itself on ${new Date(lock.resetAt).toLocaleString([], { weekday: 'long', hour: '2-digit', minute: '2-digit' })}.`;
+}
+const holder = async (action, password) => { const result = await api.holderLock({ action, password }); applyStatus(result.status); return result; };
+$('#holder-set').onclick = async () => {
+  const password = await askPassword('Hand over the keyboard.', 'The person keeping it types a password only they know.', 'Set password', true);
+  if (password !== null) act(async () => {
+    const { recoveryCode } = await holder('set', password);
+    confirmation('One thing to write down.', `<p>This recovery code works instead of the password. It is shown only now, so the person keeping the password should write it down.</p><p class="recovery-code" id="recovery-code">${escapeHtml(recoveryCode)}</p>`, 'It’s written down', null);
+  }, $('#holder-set'));
+};
+$('#holder-remove').onclick = async () => {
+  const password = await askPassword('Remove the password?', 'Type the password or the recovery code.', 'Remove');
+  if (password !== null) act(async () => { await holder('remove', password); toast('The password is removed.'); }, $('#holder-remove'));
+};
+$('#holder-reset').onclick = () => state.lock?.resetAt
+  ? act(async () => { await holder('cancelReset'); toast('The password stays.'); }, $('#holder-reset'))
+  : confirmation('Lift the password without it?', '<p>The password stays for 24 more hours, then lifts by itself. Until then it can be kept again from this page.</p><p>With the recovery code you don’t have to wait: use <strong>Remove password</strong>.</p>', 'Start the 24 hours', async () => { await holder('reset'); });
+
 function startOrEnd() {
 
   const session = state.session;
 
   if (session) {
+
+    if (state.lock) return void endWithPassword();
 
     if (session.unlockAt && now() < session.unlockAt) return;
 
@@ -823,7 +879,7 @@ function startOrEnd() {
 
   if (!state.installed) { setupProtection(); return; }
 
-  confirmation('A small commitment to yourself.', `<p>${state.demo ? 'This preview will simulate a focus session. No apps or websites will be blocked.' : 'Save any open work in your selected apps. Still will close them and block them from launching for this session. Websites and their subdomains are blocked in Chrome and Edge; install the Still companion in every profile for immediate blocking and custom screens. Browser policies are a fallback and may take time to refresh.'}</p><div class="confirm-detail"><span>Time to focus</span><strong>${prefs.duration} minutes</strong></div><div class="confirm-detail"><span>Distractions put on hold</span><strong>${selected.size} apps / websites</strong></div><div class="confirm-detail"><span>Wait before ending early</span><strong>${prefs.delayEnabled ? `${prefs.delay} minutes` : 'No waiting period'}</strong></div><p>Closing this window won’t end your session. The duration, selection, and waiting period stay fixed until it ends.</p>`, 'Start my session', async () => {
+  confirmation('A small commitment to yourself.', `<p>${state.demo ? 'This preview will simulate a focus session. No apps or websites will be blocked.' : 'Save any open work in your selected apps. Still will close them and block them from launching for this session. Websites and their subdomains are blocked in Chrome and Edge; install the Still companion in every profile for immediate blocking and custom screens. Browser policies are a fallback and may take time to refresh.'}</p><div class="confirm-detail"><span>Time to focus</span><strong>${prefs.duration} minutes</strong></div><div class="confirm-detail"><span>Distractions put on hold</span><strong>${selected.size} apps / websites</strong></div><div class="confirm-detail"><span>Wait before ending early</span><strong>${state.lock ? 'Needs the password' : prefs.delayEnabled ? `${prefs.delay} minutes` : 'No waiting period'}</strong></div><p>Closing this window won’t end your session. The duration, selection, and waiting period stay fixed until it ends.</p>`, 'Start my session', async () => {
     const response = await api.start({ durationMinutes: prefs.duration, unlockDelayMinutes: prefs.delayEnabled ? prefs.delay : 0, blockScreen: prefs.blockScreen, intention: prefs.intention || 'Space for what matters.', apps: apps.filter(a => selected.has(a.path)).map(({ name, path }) => ({ name, path })) });
     applyStatus(response); toast('Take a breath. You’re right where you need to be.');
 
@@ -1011,7 +1067,7 @@ $('#export-backup').onclick = () => act(async () => {
 $('#import-backup').onclick = () => confirmation('Import a backup?', '<p>Your settings, to-dos and alerts on this PC will be replaced by the ones in the backup, and its saved sessions will be added to your history.</p><p>A copy of what is here now is saved first as <strong>before-import.zip</strong> in Still’s data folder. Windows protection isn’t part of a backup; set it up on this PC if you haven’t.</p>', 'Choose backup', async () => {
   const done = await api.importBackup();
   if (!done) return;
-  toast(`Backup imported: ${done.alerts} alert${done.alerts === 1 ? '' : 's'}, ${done.sessions} new session${done.sessions === 1 ? '' : 's'}.`);
+  toast(`Backup imported: ${done.alerts} alert${done.alerts === 1 ? '' : 's'}, ${done.sessions} new session${done.sessions === 1 ? '' : 's'}.${done.limitsKept ? ' Daily limits stayed as they are: a password is set.' : ''}`);
   setTimeout(() => location.reload(), 1500);
 });
 

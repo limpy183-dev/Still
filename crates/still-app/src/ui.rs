@@ -151,6 +151,7 @@ const MAIN_API: &str = r#"window.still = Object.freeze({
     websiteTarget: invoke('websiteTarget'), websiteIcons: invoke('websiteIcons'), websiteImage: invoke('websiteImage'), websiteSetup: invoke('websiteSetup'), websiteStore: invoke('websiteStore'), websiteExtension: invoke('websiteExtension'),
     setZoom, displayRate: invoke('displayRate'),
     bootstrap: invoke('bootstrap'), appIcons: invoke('appIcons'), showWindow: invoke('showWindow'), status: invoke('status'), savePreferences: invoke('savePreferences'),
+    setLimits: invoke('setLimits'), holderLock: invoke('holderLock'), onLimits: on('limits-changed'),
     install: invoke('install'), uninstall: invoke('uninstall'), discover: invoke('discover'), browse: invoke('browse'),
     start: invoke('start'), requestUnlock: invoke('requestUnlock'), cancelUnlock: invoke('cancelUnlock'), end: invoke('end'),
     window: invoke('window'), exportHistory: invoke('exportHistory'), exportBackup: invoke('exportBackup'), importBackup: invoke('importBackup'), checkForUpdates: invoke('checkForUpdates'), downloadUpdate: invoke('downloadUpdate'), updateHistory: invoke('updateHistory'),

@@ -131,3 +131,4 @@ body.high-contrast .new-day{border-color:#000}
 /* Out of sight (hidden, minimized or covered): the endless animations hold still, so nothing is drawn; they carry on from the same frame. */
 .presentation-paused .tiny-dot, .presentation-paused .floating-leaf, .presentation-paused .timer-scene::before, .presentation-paused .spinner, .presentation-paused .busy svg,
 .presentation-paused .website-extension-status::before, .presentation-paused #website-setup, .presentation-paused #website-setup::after, .presentation-paused #website-setup span { animation-play-state: paused !important; }
+.limit-pause{margin-bottom:20px}#limit-pending{margin:0 0 4px}.holder-lock .settings-actions{justify-content:flex-start;gap:16px}.holder-lock .unlock-info{margin:16px 0 0}.confirm-dialog .recovery-code{font-size:23px;font-weight:650;letter-spacing:2px;text-align:center;color:var(--ink);user-select:all;margin:18px 0 0}

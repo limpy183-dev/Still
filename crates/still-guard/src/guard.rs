@@ -13,6 +13,7 @@ use std::{
 };
 use still_core::{
     js::slice16,
+    lock,
     session::{BlockScreen, FocusSession, GuardState, TargetApp, now_ms, validate_start},
     websites,
 };
@@ -35,6 +36,9 @@ pub struct Request {
     pub unlock_delay_minutes: i64,
     pub intention: Option<String>,
     pub apps: Option<Vec<TargetApp>>,
+    pub password: Option<String>,
+    pub code: Option<String>,
+    pub limits: Option<Value>,
 }
 
 /// What the guard changes on the PC. The real one runs the AppLocker script and writes browser policy.
@@ -80,6 +84,7 @@ struct Inner {
     history_revision: String,
     recovery_pending: bool,
     next_recovery_at: i64,
+    attempts: lock::Attempts,
 }
 
 pub struct Guard {
@@ -124,7 +129,7 @@ impl Guard {
             paths,
             owner,
             enforcer,
-            gate: Mutex::new(Inner { state: GuardState::default(), history_revision: guid(), recovery_pending: false, next_recovery_at: 0 }),
+            gate: Mutex::new(Inner { state: GuardState::default(), history_revision: guid(), recovery_pending: false, next_recovery_at: 0, attempts: Default::default() }),
             website_await: Mutex::new(None),
             website_ready: (Mutex::new(false), Condvar::new()),
             clock: Clock { origin: now_ms(), start: Instant::now(), last: AtomicI64::new(0) },
@@ -221,6 +226,10 @@ impl Guard {
             Err(TryLockError::Poisoned(p)) => p.into_inner(),
             Err(TryLockError::WouldBlock) => return,
         };
+        // "I don't have the password": the lock lifts once its day has passed.
+        if lock::expire(&mut inner.state.lock, self.now()) {
+            let _ = self.save(&inner);
+        }
         let outcome = (|| -> Result<(), String> {
             if inner.recovery_pending && inner.state.session.is_none() && self.now() >= inner.next_recovery_at {
                 inner.next_recovery_at = self.now() + 30_000;
@@ -288,6 +297,7 @@ impl Guard {
             "ok": true, "installed": true, "scheduledAlerts": true, "snoozeAlerts": true, "websiteBlocking": true, "websiteLimits": true,
             "session": state.session.as_ref().map(FocusSession::summary), "historyRevision": inner.history_revision,
             "error": state.error, "now": self.now(),
+            "holderLock": true, "lock": state.lock.as_ref().map(lock::Lock::summary),
         });
         // A new process has a fresh token, so reconnects cannot reuse stale history.
         if request.command.as_deref() != Some("status") || request.history_revision.as_deref() != Some(inner.history_revision.as_str()) {
@@ -339,15 +349,29 @@ impl Guard {
             }
             "end" => {
                 require_session(inner)?;
-                if !inner.state.session.as_ref().is_some_and(|s| s.can_end(self.now())) {
-                    return Err("The release waiting period has not finished yet.".into());
+                match &inner.state.lock {
+                    // While a password is set, only it ends a session early, and it needs no waiting period.
+                    Some(held) => held.check(request.password.as_deref(), &mut inner.attempts, self.now())?,
+                    None if !inner.state.session.as_ref().is_some_and(|s| s.can_end(self.now())) => return Err("The release waiting period has not finished yet.".into()),
+                    None => {}
                 }
                 self.finish(inner, "ended-early")
+            }
+            name @ ("setLock" | "removeLock" | "setLimits" | "requestLockReset" | "cancelLockReset") => {
+                let previous = inner.state.lock.clone();
+                lock::command(&mut inner.state.lock, &mut inner.attempts, name, request.password.as_deref(), request.code.as_deref(), request.limits.as_ref(), self.now())?;
+                self.save(inner).map_err(|error| {
+                    inner.state.lock = previous;
+                    error.to_string()
+                })
             }
             "snooze" => {
                 let Some(session) = inner.state.session.as_ref().filter(|s| Some(s.id.as_str()) == request.id.as_deref()) else { return Ok(()) };
                 if session.scheduled_ends_at == 0 {
                     return Err("Only an alarm session can be snoozed.".into());
+                }
+                if inner.state.lock.is_some() {
+                    return Err("A password is set, so this session can’t be snoozed.".into());
                 }
                 self.finish(inner, "snoozed")
             }
@@ -514,6 +538,37 @@ mod tests {
     }
     fn start(minutes: i64, delay: i64, apps: &[&str]) -> Request {
         Request { command: Some("start".into()), duration_minutes: minutes, unlock_delay_minutes: delay, apps: Some(apps.iter().map(|p| TargetApp { name: Some("App".into()), path: Some(p.to_string()) }).collect()), ..Default::default() }
+    }
+
+    #[test]
+    fn a_password_holds_the_session_and_survives_a_restart() {
+        let (g, fake, dir) = guard();
+        let with = |command: &str, password: &str| Request { password: Some(password.into()), ..request(command) };
+        assert_eq!(g.handle_request(&Request { code: Some("AB12-CD34-EF56".into()), ..with("setLock", "correct horse") })["ok"], true);
+        let mut alarm = start(30, 0, &["C:\\Games\\game.exe"]);
+        alarm.scheduled_ends_at = g.now() + 600_000;
+        let started = g.handle_request(&alarm);
+        assert_eq!((started["ok"].clone(), started["holderLock"].clone()), (json!(true), json!(true)));
+        assert_eq!(started["lock"]["resetAt"], 0);
+        assert!(started["lock"].get("password").is_none() && started["lock"].get("salt").is_none(), "hashes stay in the guard");
+
+        // No waiting period was set, yet neither ending nor snoozing works without the password.
+        assert_eq!(g.handle_request(&request("end"))["error"], "Enter the password.");
+        assert_eq!(g.handle_request(&with("end", "wrong guess"))["ok"], false);
+        let id = started["session"]["id"].as_str().unwrap().to_string();
+        assert!(g.handle_request(&Request { id: Some(id), ..request("snooze") })["error"].as_str().unwrap().contains("password"));
+
+        // The lock is saved with the session, so restarting the service doesn't drop it.
+        let again = Guard::new(Paths::new(dir.clone()), "S-1-5-21-1".into(), Box::new(fake.clone()));
+        again.init();
+        assert_eq!(again.handle_request(&request("end"))["error"], "Enter the password.");
+        assert_eq!(again.handle_request(&with("end", "correct horse"))["session"], Value::Null);
+        assert_eq!(again.handle_request(&request("status"))["lock"]["resetAt"], 0, "ending a session keeps the password");
+
+        again.lock().state.lock.as_mut().unwrap().reset_at = 1;
+        again.tick();
+        assert_eq!(again.handle_request(&request("status"))["lock"], Value::Null);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
