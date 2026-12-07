@@ -5,14 +5,14 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-Du+OJKJSbdUgz5nrHeWWINvez6XKDDU/tyj/5c2uvwo=' 'sha256-rDJupnJGsKUqnEmg5G+bFHkZ8BJyKXkQMhzswfYW2Zk='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Support — Still</title>
-<meta name="description" content="Get help with Still and the Website focus extension: browser setup, connection problems, blocked websites, bug reports and feature requests.">
+<meta name="description" content="Locked out of an app? Get it back, and get help with Still and the Website focus extension: browser setup, connection problems, blocked websites, bug reports and feature requests.">
 <meta name="theme-color" content="#f5f6f1">
 <link rel="canonical" href="https://stillfocus.fyi/support">
 <meta property="og:url" content="https://stillfocus.fyi/support">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Still">
 <meta property="og:title" content="Support — Still">
-<meta property="og:description" content="Get help with Still and the Website focus extension: browser setup, connection problems, blocked websites, bug reports and feature requests.">
+<meta property="og:description" content="Locked out of an app? Get it back, and get help with Still and the Website focus extension: browser setup, connection problems, blocked websites, bug reports and feature requests.">
 <meta property="og:image" content="https://stillfocus.fyi/assets/still.png?v=2">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="256">
@@ -21,7 +21,7 @@
 <meta name="twitter:image" content="https://stillfocus.fyi/assets/still.png?v=2">
 <meta name="twitter:image:alt" content="Still logo">
 <meta name="twitter:title" content="Support — Still">
-<meta name="twitter:description" content="Get help with Still and the Website focus extension: browser setup, connection problems, blocked websites, bug reports and feature requests.">
+<meta name="twitter:description" content="Locked out of an app? Get it back, and get help with Still and the Website focus extension: browser setup, connection problems, blocked websites, bug reports and feature requests.">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="assets/still.ico" sizes="any">
 <link rel="icon" href="assets/still.png" type="image/png">
@@ -48,12 +48,26 @@
     <nav class="crumbs fade-in" aria-label="Breadcrumb"><a href="/home">Still</a><span>/</span><b>Support</b></nav>
     <span class="eyebrow fade-in" style="--d:.05s"><span class="tiny-dot"></span>A little help getting back to focus</span>
     <h1 class="h1 split">Something in the way? <span>Let’s sort it out.</span></h1>
-    <p class="lead fade-in" style="--d:.5s">Help with Still and the Still · Website focus browser extension. Start with a quick fix below, or send us your question.</p>
-    <div class="hero-actions fade-in" style="--d:.65s"><a class="btn btn-primary" href="https://github.com/limpy183-dev/Still/issues/new"><svg aria-hidden="true"><use href="#i-github"/></svg>Ask for help on GitHub</a><a class="btn btn-secondary" href="#quick-help">Try a quick fix<svg aria-hidden="true"><use href="#i-arrow"/></svg></a></div>
+    <p class="lead fade-in" style="--d:.5s">Help with Still and the Still · Website focus browser extension. Locked out of an app? Start there. Otherwise try a quick fix below, or send us your question.</p>
+    <div class="hero-actions fade-in" style="--d:.65s"><a class="btn btn-primary" href="#locked-out"><svg aria-hidden="true"><use href="#i-help"/></svg>I’m locked out</a><a class="btn btn-secondary" href="https://github.com/limpy183-dev/Still/issues/new"><svg aria-hidden="true"><use href="#i-github"/></svg>Ask for help on GitHub</a><a class="btn btn-secondary" href="#quick-help">Try a quick fix<svg aria-hidden="true"><use href="#i-arrow"/></svg></a></div>
   </div></div>
 </section>
 <div class="wrap" style="max-width:880px">
   <div class="doc">
+    <section class="panel doc-section" id="locked-out">
+      <h2><span class="soft-icon"><svg aria-hidden="true"><use href="#i-help"/></svg></span>Locked out? Get your apps back</h2>
+      <p><b>Can you still open Still?</b> Choose <b>Request early release</b>, wait out your delay, then choose <b>End focus session</b>. No command needed.</p>
+      <p>If you can’t, or apps stay blocked and Still can’t release them, one command lifts every block. You need a Windows administrator account on that PC.</p>
+      <ol class="olist">
+        <li><span>Right-click the <b>Start</b> button and choose <b>Terminal (Admin)</b>. On Windows 10, choose <b>Windows PowerShell (Admin)</b>. Then choose <b>Yes</b>.</span></li>
+        <li><span>Copy the command below, paste it into that window and press <b>Enter</b>.</span></li>
+        <li><span>Wait up to a minute. <b>Nothing is printed when it works.</b> If no error appears, open your app again.</span></li>
+      </ol>
+      <div class="codeblock"><button class="copy" type="button" data-copy="#unlock-cmd"><svg aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button><pre id="unlock-cmd" style="white-space:pre-wrap;overflow-wrap:anywhere;padding:34px 0 0">&amp; "$env:ProgramFiles\Still Guard\Still.Guard.exe" --recover</pre></div>
+      <p>This ends the focus session even if time is left, and removes Still Guard and its blocking rules. Your settings, to-dos, alerts and history stay. To block apps again later, open Still and choose <b>Settings → Enable Windows protection</b>.</p>
+      <div class="note"><svg aria-hidden="true"><use href="#i-info"/></svg><span>A website still blocked? Restart your browser. Daily time limits and bedtime are separate: change them on Still’s <b>Time limits</b> page. On an Android phone, <a href="/guide#android">use Safe mode</a> instead.</span></div>
+      <p>Command didn’t work, or Windows says it can’t find it? <a href="mailto:contact@stillfocus.fyi">Email us</a> or <a href="#contact">open a support request</a>.</p>
+    </section>
     <section class="panel doc-section" id="quick-help">
       <h2>Start here</h2>
       <p>The <a href="/extension">browser extension</a> works on its own in Chrome and Edge, with its own website list, sessions, daily limits and bedtime (click its toolbar icon). To lock sessions and block apps as well, pair it with the <a href="/download">Still Windows app</a>. The steps below are for that connection.</p>
@@ -98,7 +112,7 @@
   <div class="foot-grid">
     <div class="foot-brand"><a class="brand" href="/home" aria-label="Still home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>still<span class="brand-dot">.</span></a><p>Less distraction.<br>More possibility.</p><small>A quieter space for your attention. Free for Windows 10 &amp; 11.</small></div>
     <div class="foot-col"><strong>STILL</strong><a href="/features">Features</a><a href="/download">Download</a><a href="/extension">Browser extension</a><a href="/changelog">Changelog</a><a href="https://github.com/limpy183-dev/Still/releases">All releases</a></div>
-    <div class="foot-col"><strong>LEARN</strong><a href="/guide">Getting started</a><a href="/guide#websites">Website blocking</a><a href="/guide#recovery">Recovery</a><a href="/faq">FAQ</a><a href="/support">Support</a><a href="mailto:contact@stillfocus.fyi" title="contact@stillfocus.fyi">Email us</a></div>
+    <div class="foot-col"><strong>LEARN</strong><a href="/guide">Getting started</a><a href="/guide#websites">Website blocking</a><a href="/support#locked-out">Locked out?</a><a href="/faq">FAQ</a><a href="/support">Support</a><a href="mailto:contact@stillfocus.fyi" title="contact@stillfocus.fyi">Email us</a></div>
     <div class="foot-col"><strong>TRUST</strong><a href="/privacy">Privacy &amp; security</a><a href="/privacy#limits">Honest limits</a><a href="https://github.com/limpy183-dev/Still">Source code</a><a href="https://github.com/limpy183-dev/Still/blob/main/LICENSE">MIT license</a></div>
   </div>
   <div class="foot-bottom"><span><span class="tiny-dot"></span>Just you. Your focus stays yours.</span><span><svg aria-hidden="true"><use href="#i-leaf"/></svg>Small beginnings. Meaningful things. © <span data-year>2026</span> Still</span></div>
