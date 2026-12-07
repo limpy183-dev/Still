@@ -8,6 +8,7 @@ on:
       - '.github/workflows/pages.yml'
       - 'tests/social-preview.test.cjs'
       - 'tests/website-markdown.test.cjs'
+      - 'tests/website-csp.test.cjs'
   workflow_dispatch:
 
 permissions:
@@ -31,6 +32,8 @@ jobs:
         run: node --check website/js/site.js
       - name: Check changelog Markdown links
         run: node --test tests/website-markdown.test.cjs
+      - name: Check the Content-Security-Policy on every page
+        run: node --test tests/website-csp.test.cjs
       - name: Check social previews on every page
         run: node --test tests/social-preview.test.cjs
       - uses: actions/configure-pages@v5
