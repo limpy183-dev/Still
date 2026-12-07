@@ -213,9 +213,12 @@
   const inline = s => esc(s)
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" rel="noopener">$1</a>')
-    .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" rel="noopener">$2</a>')
-    .replace(/@([\w-]+)/g, '<a href="https://github.com/$1" rel="noopener">@$1</a>');
+    // Links in one pass: a second pass would scan the href it just wrote, and a crafted
+    // release note could then break out of the attribute and add an event handler.
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|(^|[\s(])(https?:\/\/[^\s<)]+)|@([\w-]+)/g, (m, text, url, pre, bare, user) =>
+      url ? `<a href="${url}" rel="noopener">${text}</a>`
+      : bare ? `${pre}<a href="${bare}" rel="noopener">${bare}</a>`
+      : `<a href="https://github.com/${user}" rel="noopener">@${user}</a>`);
   // Minimal Markdown for GitHub release notes: headings, lists, paragraphs.
   const markdown = md => {
     let html = '', list = false, para = [];
@@ -484,7 +487,7 @@
     };
     input.addEventListener('input', filter);
     chips.forEach(c => c.addEventListener('click', () => { cat = c.dataset.cat; chips.forEach(x => x.setAttribute('aria-pressed', x === c)); filter(); }));
-    const target = location.hash && $(location.hash);
+    const target = document.getElementById(location.hash.slice(1));
     if (target?.tagName === 'DETAILS') target.open = true;
   }
 
