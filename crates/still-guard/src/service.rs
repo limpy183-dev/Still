@@ -84,12 +84,19 @@ fn run_service() -> windows_service::Result<()> {
 }
 
 /// Only the owner, SYSTEM and Administrators may talk to the guard, and never over the network.
+/// The owner reads and writes (0x12019b) but can't add pipe instances of its own (FILE_CREATE_PIPE_INSTANCE, in
+/// 0x12019f), which would let another program on the account answer in the guard's place.
 /// Returns the security descriptor (as an address, so it can live across awaits).
 fn pipe_descriptor(owner: &str) -> Option<usize> {
-    let sddl = format!("D:(D;;FA;;;NU)(A;;0x12019f;;;{owner})(A;;0x12019f;;;SY)(A;;0x12019f;;;BA)");
+    let sddl = format!("D:(D;;FA;;;NU)(A;;0x12019b;;;{owner})(A;;0x12019f;;;SY)(A;;0x12019f;;;BA)");
     let mut descriptor = windows::Win32::Security::PSECURITY_DESCRIPTOR::default();
     unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(&HSTRING::from(sddl), SDDL_REVISION_1, &mut descriptor, None).ok()? };
     Some(descriptor.0 as usize)
+}
+
+fn create(name: &str, descriptor: usize, first: bool) -> std::io::Result<NamedPipeServer> {
+    let mut attributes = SECURITY_ATTRIBUTES { nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: descriptor as *mut c_void, bInheritHandle: FALSE };
+    unsafe { ServerOptions::new().first_pipe_instance(first).max_instances(8).reject_remote_clients(true).create_with_security_attributes_raw(name, &mut attributes as *mut _ as *mut c_void) }
 }
 
 async fn listen(guard: Arc<Guard>, owner: String) {
@@ -100,11 +107,7 @@ async fn listen(guard: Arc<Guard>, owner: String) {
     }
     let mut first = true;
     while !guard.stopping.load(Ordering::SeqCst) {
-        let created = {
-            let mut attributes = SECURITY_ATTRIBUTES { nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: descriptor as *mut c_void, bInheritHandle: FALSE };
-            unsafe { ServerOptions::new().first_pipe_instance(first).max_instances(8).reject_remote_clients(true).create_with_security_attributes_raw(PIPE_NAME, &mut attributes as *mut _ as *mut c_void) }
-        };
-        let server = match created {
+        let server = match create(PIPE_NAME, descriptor, first) {
             Ok(server) => server,
             Err(_) => {
                 tokio::time::sleep(Duration::from_millis(500)).await;
@@ -134,5 +137,29 @@ async fn serve(guard: Arc<Guard>, mut pipe: NamedPipeServer) {
     .await;
     if let Ok(response) = response {
         let _ = timeout(Duration::from_secs(5), pipe.write_all(format!("{response}\n").as_bytes())).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{create, pipe_descriptor};
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows::Win32::{
+        Foundation::{GENERIC_READ, GENERIC_WRITE},
+
+        UI::Shell::IsUserAnAdmin,
+    };
+
+    #[tokio::test]
+    async fn the_owner_can_talk_to_the_guard_but_not_answer_in_its_place() {
+        if unsafe { IsUserAnAdmin() }.as_bool() {
+            return; // An elevated test run matches the Administrators entry, which keeps every right.
+        }
+        let name = format!(r"\\.\pipe\Still.Guard.Test.{}", uuid::Uuid::new_v4().simple());
+        let descriptor = pipe_descriptor("AU").unwrap(); // Authenticated Users stands in for the owner's SID.
+        let _server = create(&name, descriptor, true).unwrap();
+        assert_eq!(create(&name, descriptor, false).unwrap_err().raw_os_error(), Some(5), "the owner can't add a pipe instance");
+        // The app, the browser host (also one still running from before an update) and scripts open it for read + write.
+        std::fs::OpenOptions::new().access_mode(GENERIC_READ.0 | GENERIC_WRITE.0).open(&name).expect("the owner can still talk to the guard");
     }
 }

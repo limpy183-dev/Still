@@ -4,9 +4,10 @@ use crate::{
     enforce::{WebsitePolicy, protect_directory, release_rules, run_policy},
     guard::{SERVICE_NAME, atomic_write},
 };
+use sha2::{Digest, Sha256};
 use std::{
     ffi::OsString,
-    path::PathBuf,
+    path::{Path, PathBuf},
     time::{Duration, Instant},
 };
 use still_core::session::{GuardState, now_ms};
@@ -85,6 +86,17 @@ fn trim_history(state: &mut GuardState) {
     }
 }
 
+/// The contents of `file` if it is the policy.ps1 this guard was built with. Anything else is refused: the app's folder
+/// is writable by the user's account, and the script runs with administrator and then SYSTEM rights.
+fn verified_policy(file: &Path) -> Result<Vec<u8>, String> {
+    let script = std::fs::read(file).map_err(|e| format!("Still's protection script could not be read ({e}). Reinstall Still, then try again."))?;
+    let hash: String = Sha256::digest(&script).iter().map(|b| format!("{b:02x}")).collect();
+    if hash != env!("STILL_POLICY_SHA256") {
+        return Err("Still's protection script was changed after installation, so Still will not run it. Reinstall Still, then try again.".into());
+    }
+    Ok(script)
+}
+
 pub fn install(sid: &str) -> Result<(), String> {
     if !valid_sid(sid) {
         return Err("Unknown guard command.".into());
@@ -92,8 +104,14 @@ pub fn install(sid: &str) -> Result<(), String> {
     still_core::compat::ensure()?;
     let (install, data) = (install_dir(), data_dir());
     let source = std::env::current_exe().map_err(|e| e.to_string())?.parent().map(PathBuf::from).unwrap_or_default();
-    // Check the new policy before stopping/replacing an existing working service.
-    run_policy(&source, &data, "check", None)?;
+    let script = verified_policy(&source.join("policy.ps1"))?;
+    // Check the new policy before stopping/replacing an existing working service. Only administrators can write in
+    // Program Files, so the checked copy can't be swapped before it runs (the app's folder could be).
+    let staging = install.join(format!("check-{}", uuid::Uuid::new_v4().simple()));
+    std::fs::create_dir_all(&staging).and_then(|()| std::fs::write(staging.join("policy.ps1"), &script)).map_err(|e| e.to_string())?;
+    let checked = run_policy(&staging, &data, "check", None);
+    let _ = std::fs::remove_dir_all(&staging);
+    checked?;
     let manager = manager()?;
     let existing = open(&manager);
     if let Some(service) = &existing {
@@ -122,7 +140,8 @@ pub fn install(sid: &str) -> Result<(), String> {
         if to.exists() {
             std::fs::rename(&to, format!("{}.{}.old", to.display(), uuid::Uuid::new_v4().simple())).map_err(|e| e.to_string())?;
         }
-        std::fs::copy(&from, &to).map_err(|e| e.to_string())?;
+        // The SYSTEM service runs the installed script, so install the bytes checked above, not the file again.
+        if file == "policy.ps1" { std::fs::write(&to, &script) } else { std::fs::copy(&from, &to).map(drop) }.map_err(|e| e.to_string())?;
     }
     std::fs::write(data.join("owner.txt"), sid).map_err(|e| e.to_string())?;
     let service = match existing {
@@ -195,7 +214,16 @@ pub fn uninstall(recovery: bool) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{service_info, valid_sid};
+    use super::{Path, service_info, valid_sid, verified_policy};
+
+    #[test]
+    fn only_the_policy_script_the_guard_was_built_with_is_accepted() {
+        let script = verified_policy(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../native/policy.ps1")).unwrap();
+        let changed = std::env::temp_dir().join(format!("still-policy-{}.ps1", uuid::Uuid::new_v4().simple()));
+        std::fs::write(&changed, [script.as_slice(), b"\r\n# one more line"].concat()).unwrap();
+        assert!(verified_policy(&changed).unwrap_err().contains("changed"));
+        let _ = std::fs::remove_file(changed);
+    }
 
     #[test]
     fn service_path_is_left_unquoted_for_windows_service() {

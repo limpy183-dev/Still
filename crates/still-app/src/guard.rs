@@ -12,7 +12,7 @@ use std::{
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    net::windows::named_pipe::ClientOptions,
+    net::windows::named_pipe::{ClientOptions, NamedPipeClient},
     time::{sleep, timeout},
 };
 
@@ -33,12 +33,44 @@ impl GuardError {
     }
 }
 
+/// The process of the running Still Guard service (interactive users may read a service's status).
+fn guard_service_process() -> Option<u32> {
+    use windows::{
+        Win32::System::Services::{CloseServiceHandle, OpenSCManagerW, OpenServiceW, QueryServiceStatusEx, SC_MANAGER_CONNECT, SC_STATUS_PROCESS_INFO, SERVICE_QUERY_STATUS, SERVICE_STATUS_PROCESS},
+        core::w,
+    };
+    unsafe {
+        let manager = OpenSCManagerW(None, None, SC_MANAGER_CONNECT).ok()?;
+        let service = OpenServiceW(manager, w!("StillFocusGuard"), SERVICE_QUERY_STATUS);
+        let _ = CloseServiceHandle(manager);
+        let service = service.ok()?;
+        let mut status = SERVICE_STATUS_PROCESS::default();
+        let bytes = std::slice::from_raw_parts_mut(&mut status as *mut SERVICE_STATUS_PROCESS as *mut u8, std::mem::size_of::<SERVICE_STATUS_PROCESS>());
+        let queried = QueryServiceStatusEx(service, SC_STATUS_PROCESS_INFO, Some(bytes), &mut 0).is_ok();
+        let _ = CloseServiceHandle(service);
+        (queried && status.dwProcessId != 0).then_some(status.dwProcessId)
+    }
+}
+
+/// Whether the other end of `pipe` is the Still Guard service. While the service is stopped (an update, a restart after a
+/// crash), any program on the PC could create a pipe with the guard's name; its answers must not pass for the guard's.
+fn served_by_guard(pipe: &NamedPipeClient) -> bool {
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::{Foundation::HANDLE, System::Pipes::GetNamedPipeServerProcessId};
+    let mut server = 0;
+    unsafe { GetNamedPipeServerProcessId(HANDLE(pipe.as_raw_handle()), &mut server) }.is_ok() && guard_service_process() == Some(server)
+}
+
 /// Sends one request and reads one reply line. Only the connection phase is retried, because a submitted
 /// session request must never be replayed.
-pub async fn request_on(pipe: &str, request: &Value, limit: Duration) -> Result<Value, GuardError> {
+pub async fn request_on(name: &str, request: &Value, limit: Duration) -> Result<Value, GuardError> {
     let mut attempt = 0;
     let mut pipe = loop {
-        match ClientOptions::new().open(pipe) {
+        match ClientOptions::new().open(name) {
+            // Test pipes are served by the tests themselves.
+            Ok(pipe) if name == PIPE && !served_by_guard(&pipe) => {
+                return Err(GuardError::new("A program that is not Still Guard is answering for Windows protection, so Still ignores it. Restart Windows; if this keeps happening, scan this PC for malware."));
+            }
             Ok(pipe) => break pipe,
             // Status polling can briefly occupy the pipe while the service creates its next listener.
             Err(e) if matches!(e.raw_os_error(), Some(ERROR_FILE_NOT_FOUND | ERROR_PIPE_BUSY)) && attempt < 10 => {
@@ -337,6 +369,19 @@ mod tests {
                 let error = request_on(&name, &json!({ "command": "start" }), Duration::from_secs(5)).await.unwrap_err();
                 assert_eq!(error.message, "Windows protection disconnected.");
                 started.await.unwrap();
+            })
+            .await;
+    }
+
+    #[tokio::test]
+    async fn a_pipe_served_by_another_program_is_not_taken_for_the_guard() {
+        LocalSet::new()
+            .run_until(async {
+                let name = pipe_name();
+                let _impostor = fake_guard(&name);
+                sleep(Duration::from_millis(100)).await;
+                let pipe = ClientOptions::new().open(&name).unwrap();
+                assert!(!served_by_guard(&pipe), "this test process is not the StillFocusGuard service");
             })
             .await;
     }

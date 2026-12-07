@@ -21,14 +21,15 @@ windows = { version = "0.62", features = [
   "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Wmi", "Win32_System_Variant", "Win32_System_Ole", "Win32_System_Rpc", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog",
   "Win32_System_Diagnostics_ToolHelp", "Win32_NetworkManagement_NetManagement",
   "Management_Deployment", "ApplicationModel", "Foundation", "Foundation_Collections",
+  # Administrator commands run with Windows' system environment (main.rs).
+  "Win32_System_Environment",
 ] }
 winreg = "0.56"
 uuid = { version = "1", features = ["v4"] }
 base64 = "0.23"
 url = "2"
-
-[dev-dependencies]
 sha2 = "0.11"
 
 [build-dependencies]
 embed-resource = "3"
+sha2 = "0.11"
