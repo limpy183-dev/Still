@@ -29,12 +29,12 @@
 <link rel="preload" href="assets/Manrope.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/site.css?v=5">
 <script>document.documentElement.classList.add('js')</script>
-<script src="js/site.js?v=7" defer></script>
+<script src="js/site.js?v=8" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <div class="progress-bar" aria-hidden="true"></div>
-<div class="titlebar"><div class="wrap"><a href="/changelog"><span class="tiny-dot"></span><span>Still <span data-version>2.1.3</span> is here · See what’s new</span></a><span class="window-dots" aria-hidden="true"><span>−</span><span>□</span><span>×</span></span></div></div>
+<div class="titlebar"><div class="wrap"><a href="/changelog"><span class="tiny-dot"></span><span>Still <span data-version>2.2.0</span> is here · See what’s new</span></a><span class="window-dots" aria-hidden="true"><span>−</span><span>□</span><span>×</span></span></div></div>
 <header class="site-header"><div class="wrap">
   <a class="brand" href="/home" aria-label="Still home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>still<span class="brand-dot">.</span></a>
   <nav class="nav" id="site-nav" aria-label="Main"><a href="/features">Features</a><a href="/guide" aria-current="page">Guide</a><a href="/download">Download</a><a href="/extension">Extension</a><a href="/privacy">Privacy</a><a href="/faq">FAQ</a><a href="/changelog">Changelog</a></nav>
@@ -78,7 +78,7 @@
     <section class="panel doc-section" id="install" data-reveal>
       <h2><span class="soft-icon"><svg aria-hidden="true"><use href="#i-download"/></svg></span>Install</h2>
       <ol class="olist">
-        <li><span>Download <b>Still-Setup-<span data-version>2.1.3</span>.exe</b> from the <a href="/download">download page</a>.</span></li>
+        <li><span>Download <b>Still-Setup-<span data-version>2.2.0</span>.exe</b> from the <a href="/download">download page</a>.</span></li>
         <li><span>Run it and choose <b>Install Still</b>. It installs for your Windows account in <code>%LOCALAPPDATA%\Programs\Still</code>, adds a <b>Still Focus</b> Start menu shortcut (and optionally a desktop shortcut), and needs no administrator approval.</span></li>
         <li><span>The build isn’t code-signed, so Windows SmartScreen may say it “protected your PC”. Choose <b>More info → Run anyway</b>.</span></li>
       </ol>
@@ -105,7 +105,7 @@
         <li>Still verifies the effective policy before it reports a successful start.</li>
         <li>Still adds explicit allow rules for everything else before its temporary deny rules, so nothing unrelated is blocked.</li>
       </ul>
-      <p>Reopening <b>Enable Windows protection</b> reconnects an existing stopped guard belonging to the same account. To remove it, finish any session and choose <b>Settings → Remove protection service</b>.</p>
+      <p>Reopening <b>Enable Windows protection</b> reconnects an existing stopped guard belonging to the same account. To remove it, finish any session and choose <b>Settings → Remove protection service</b>. If a <a href="#harder-to-undo">password</a> is set, remove it first.</p>
       <div class="note"><svg aria-hidden="true"><use href="#i-alert"/></svg><span>Domain-joined and MDM-managed PCs, and PCs with existing application-control rules, are refused to avoid changing an organisation’s security policy. Read the <a href="/privacy#limits">honest limits</a>.</span></div>
     </section>
 
@@ -146,9 +146,19 @@
         <li>One bedtime window, 22:30–07:00 by default, applies to every website with bedtime on.</li>
         <li>Time counts while a limited website is open in any browser tab, focused or not, checked every 30 seconds.</li>
         <li>When time runs out, or bedtime starts, open tabs go to a block page and new visits are redirected until midnight or the end of bedtime.</li>
-        <li>Limits work outside focus sessions and can be changed at any time. They need the browser companion.</li>
+        <li>Limits work outside focus sessions and can be changed at any time, unless you <a href="#harder-to-undo">make them harder to undo</a>. They need the browser companion.</li>
         <li>The <a href="/extension">extension</a> also has its own limits and bedtime, for when you use it without the Windows app. When both limit a site, the stricter one applies.</li>
       </ul>
+      <h3 id="harder-to-undo">Harder to undo</h3>
+      <p><b>A pause before you quit</b> (at the top of <b>Time limits</b>, off unless you turn it on): choose a wait of 1–120 minutes. Anything stricter applies at once. Anything looser (more time, a removed website, a later bedtime, a shorter wait, or turning the pause off) happens after the wait. <b>Keep my current limits</b> cancels it. A waiting change applies only while Still is open; the system tray counts.</p>
+      <p><b>A password someone else keeps</b> (in <b>Settings</b>, under Windows protection): have someone you trust type a password of 6–128 characters, and don’t watch. It needs Windows protection, so setting it may ask for an administrator. While it is set:</p>
+      <ul class="ulist">
+        <li>Ending a session early needs the password, and then ends it at once.</li>
+        <li>Loosening a daily limit or bedtime needs the password.</li>
+        <li>Blocking alarms can’t be snoozed, and protection can’t be removed.</li>
+      </ul>
+      <p>Whoever sets it gets a <b>recovery code</b>, shown once, that works anywhere the password does. If both are lost, <b>I don’t have the password</b> lifts the lock after 24 hours (<b>Keep the password</b> cancels that). Five wrong tries pause further ones for five minutes.</p>
+      <p>Neither is unbreakable. Daily limits are enforced by the browser companion, so turning it off or using another browser gets around them, and a Windows administrator can <a href="#recovery">release everything</a>.</p>
     </section>
 
     <section class="panel doc-section" id="alerts" data-reveal>
@@ -222,7 +232,7 @@
       <p>If the app can’t connect, open Windows <b>Services</b> and check <b>Still Focus Guard</b>. If Windows refuses to release rules, the guard reports the error and retries.</p>
       <p>As a last resort, an administrator can run this emergency command in an <b>elevated PowerShell</b> window:</p>
       <div class="codeblock"><button class="copy" type="button" data-copy="#recover-cmd"><svg aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button><pre id="recover-cmd">&amp; "$env:ProgramFiles\Still Guard\Still.Guard.exe" --recover</pre></div>
-      <p>This deliberately overrides a session, stops and unregisters Still Guard, and removes Still’s rules. It doesn’t erase your preferences or history, or touch unrelated application-control rules. <code>--uninstall</code> refuses while a session is unexpired.</p>
+      <p>This deliberately overrides a session and any password, stops and unregisters Still Guard, and removes Still’s rules. It doesn’t erase your preferences or history, or touch unrelated application-control rules. <code>--uninstall</code> refuses while a session is unexpired.</p>
       <div class="note"><svg aria-hidden="true"><use href="#i-alert"/></svg><span>If a service is being deleted, close Windows Services before reinstalling. A full disk or damaged Windows application-control components must be repaired before cleanup can succeed.</span></div>
     </section>
 

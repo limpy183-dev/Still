@@ -1,7 +1,8 @@
-## What's new in v2.1.3
+## What's new in v2.2.0
 
-- **Windows protection starts on PCs without the AppLocker PowerShell module.** Some Windows builds ship without it and can't get it back (issue #3: "The specified module 'AppLocker' was not loaded"). On Windows Home, Still Guard now builds the app-blocking rules itself and hands them to Windows, with the same safety checks and the same release. PCs that have the module work exactly as before. Other editions without the module get a clear message.
-- **Progress period buttons drive the cards.** In Your progress, 7 / 30 / 90 days / All time now also change the total focus time and completed-session cards. On a period the third card shows your daily average; All time keeps This week.
+- **A pause before you quit** (top of Time limits, off unless you turn it on). Stricter daily limits apply at once; looser ones wait 1 to 120 minutes and can be cancelled.
+- **A password someone else keeps** (Settings, under Windows protection). Someone you trust types it. While it is set, ending a session early and loosening limits need it, blocking alarms can't be snoozed and protection can't be removed. A one-time recovery code works in its place, and "I don't have the password" lifts it after 24 hours. It is not unbreakable: a Windows administrator can still release everything.
+- **Security hardening.** The administrator step now runs only the protection script Still shipped with, using Windows' own system settings, and the app ignores any program other than Still Guard that answers in its place.
 
 ## Install or update
 
