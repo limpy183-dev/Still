@@ -41,7 +41,7 @@ Chrome and Edge website selections, logos, custom block screens, redirects, and 
 
 ## Harder to undo
 
-**A pause before you quit** (at the top of **Time limits**, off unless you turn it on): choose a wait of 1–120 minutes. Anything stricter applies at once. Anything looser (more time, a removed website, a later bedtime, a shorter wait, or turning the pause off) happens after the wait. **Keep my current limits** cancels it. A waiting change applies only while Still is open; the system tray counts.
+**A pause before you quit** (at the bottom of **Time limits**, off unless you turn it on): choose a wait of 1–120 minutes. Anything stricter applies at once. Anything looser (more time, a removed website, a later bedtime, a shorter wait, or turning the pause off) happens after the wait. **Keep my current limits** cancels it. A waiting change applies only while Still is open; the system tray counts.
 
 **A password someone else keeps** (in **Settings**, under Windows protection): have someone you trust type a password of 6–128 characters, and don't watch. It needs Windows protection, so setting it may ask for an administrator. While it is set:
 

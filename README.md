@@ -19,11 +19,13 @@
 
 *The real Still interface in demo mode. Screenshots use sample data; preview mode never blocks apps or websites. Click any screenshot to open it at full size.*
 
-## New in Still 2.2.0
+## New in Still 2.2.1
 
-Two optional ways to make giving in harder: **a pause before you quit** makes looser daily limits wait, and **a password someone else keeps** is needed to end a session early or loosen limits ([how they work](docs/user-guide.md#harder-to-undo)). Still Guard is also harder to tamper with. [See the 2.2.0 release](https://github.com/limpy183-dev/Still/releases/tag/v2.2.0).
+On **Time limits**, your websites now come first, with **a pause before you quit** below them. [See the 2.2.1 release](https://github.com/limpy183-dev/Still/releases/tag/v2.2.1).
 
-Earlier, in 2.1.3: Windows protection now starts on Windows Home PCs that have no AppLocker PowerShell module: Still Guard builds the app-blocking rules itself there. In Your progress, the period buttons also drive the total focus time, completed-session and daily-average cards. [See the 2.1.3 release](https://github.com/limpy183-dev/Still/releases/tag/v2.1.3).
+Earlier, in 2.2.0: Two optional ways to make giving in harder: **a pause before you quit** makes looser daily limits wait, and **a password someone else keeps** is needed to end a session early or loosen limits ([how they work](docs/user-guide.md#harder-to-undo)). Still Guard is also harder to tamper with. [See the 2.2.0 release](https://github.com/limpy183-dev/Still/releases/tag/v2.2.0).
+
+In 2.1.3: Windows protection now starts on Windows Home PCs that have no AppLocker PowerShell module: Still Guard builds the app-blocking rules itself there. In Your progress, the period buttons also drive the total focus time, completed-session and daily-average cards. [See the 2.1.3 release](https://github.com/limpy183-dev/Still/releases/tag/v2.1.3).
 
 In 2.1.2: Still Guard releases every app block if antivirus deletes its script, instead of leaving apps blocked. [See the 2.1.2 release](https://github.com/limpy183-dev/Still/releases/tag/v2.1.2).
 

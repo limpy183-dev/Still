@@ -1,8 +1,6 @@
-## What's new in v2.2.0
+## What's new in v2.2.1
 
-- **A pause before you quit** (top of Time limits, off unless you turn it on). Stricter daily limits apply at once; looser ones wait 1 to 120 minutes and can be cancelled.
-- **A password someone else keeps** (Settings, under Windows protection). Someone you trust types it. While it is set, ending a session early and loosening limits need it, blocking alarms can't be snoozed and protection can't be removed. A one-time recovery code works in its place, and "I don't have the password" lifts it after 24 hours. It is not unbreakable: a Windows administrator can still release everything.
-- **Security hardening.** The administrator step now runs only the protection script Still shipped with, using Windows' own system settings, and the app ignores any program other than Still Guard that answers in its place.
+- **Time limits shows your websites first.** "A pause before you quit" now sits below "Your websites, your pace".
 
 ## Install or update
 
