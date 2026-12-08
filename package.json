@@ -1,6 +1,6 @@
 {
   "name": "still-focus",
-  "version": "2.2.3",
+  "version": "2.2.4",
   "description": "A quieter space for your attention. Windows app blocking and intentional focus.",
   "private": true,
   "scripts": {

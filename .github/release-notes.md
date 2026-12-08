@@ -1,7 +1,7 @@
-## What's new in v2.2.3
+## What's new in v2.2.4
 
-- **Updating cleans up after older versions.** Setup now removes the folders earlier installers left in your temporary files, and the unused browser files from Still 1.x in Still's data folder. Your preferences, alerts, to-dos and history stay.
-- On 2.2.2, click **Update** next to the date to get this one.
+- **Fixed: Update now works.** In 2.2.2 and 2.2.3, clicking **Update** could stop with "Still's files are in use". Click **Update** again to get this version.
+- Also from 2.2.3: installing or updating removes the files older versions left behind. Your preferences, alerts, to-dos and history stay.
 
 ## Install or update
 

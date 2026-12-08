@@ -64,6 +64,9 @@ fn main() {
         // Load native DLLs only from System32, never from the folder Setup was downloaded to.
         let _ = SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
     }
+    // Still's "Update" and the uninstaller start Setup with the install folder as its working folder, and
+    // Windows can't rename or delete a folder while it is any process's working folder.
+    let _ = std::env::set_current_dir(std::env::temp_dir());
     let mutex = unsafe { CreateMutexW(None, true, &HSTRING::from(r"Local\Still.Setup")) };
     let Ok(mutex) = mutex else { return };
     if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {

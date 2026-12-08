@@ -1,6 +1,6 @@
 // Installs, reinstalls and uninstalls Still through the installer's own screens, entirely inside a sandbox folder:
 // STILL_SETUP_SANDBOX redirects the install folder, shortcuts and registry key, so the real installation is never touched.
-const { spawn, execFileSync } = require('node:child_process');
+const { spawn, spawnSync, execFileSync } = require('node:child_process');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -64,6 +64,14 @@ const heading = page => page.locator('#heading').innerText();
     await app.page.locator('#launch').uncheck({ force: true });
     await app.page.locator('#primary').click();
     await app.exited; await app.browser.close().catch(() => {});
+
+    // Still's own "Update" runs Setup with the install folder as its working folder (a failure shows a message box,
+    // so it ends in the timeout).
+    const marker = path.join(install, 'old-version.txt');
+    fs.writeFileSync(marker, 'x');
+    const update = spawnSync(setup, ['--update'], { cwd: install, env: { ...process.env, STILL_SETUP_SANDBOX: sandbox }, timeout: 60000 });
+    assert.equal(update.status, 0, 'self-update finishes');
+    assert.ok(!fs.existsSync(marker) && fs.existsSync(path.join(install, 'Still.exe')), 'self-update replaced the folder');
 
     // 3. The installed program starts in preview mode from its install folder.
     const preview = spawn(path.join(install, 'Still.exe'), ['--demo', '--test', `--test-data=${path.join(sandbox, 'preview')}`], { stdio: 'ignore' });

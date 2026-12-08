@@ -521,7 +521,8 @@ impl Ctx {
 
     pub fn finish(&self, launch: bool) {
         let dir = self.chosen.lock().unwrap().dir.clone();
-        if launch {
+        if launch && sandbox().is_none() {
+            // never start a sandboxed copy against real data
             let _ = Command::new(dir.join("Still.exe")).current_dir(&dir).spawn();
         }
     }
