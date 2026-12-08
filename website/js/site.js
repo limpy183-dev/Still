@@ -4,10 +4,10 @@
   const REPO = 'limpy183-dev/Still';
   // Used until GitHub answers (or if it can't be reached). Update on release.
   const FALLBACK = {
-    version: '2.2.1', date: '2026-12-07T23:36:53Z', size: 5732266,
-    url: `https://github.com/${REPO}/releases/download/v2.2.1/Still-Setup-2.2.1.exe`,
+    version: '2.2.2', date: '2026-12-07T23:36:53Z', size: 5732266,
+    url: `https://github.com/${REPO}/releases/download/v2.2.2/Still-Setup-2.2.2.exe`,
     sha: '79b3cbc701de9d87ed7fbb00b1af07cfca43fbf0d9362d68d775c96c3200d6a4',
-    page: `https://github.com/${REPO}/releases/tag/v2.2.1`
+    page: `https://github.com/${REPO}/releases/tag/v2.2.2`
   };
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const $ = (s, r = document) => r.querySelector(s);

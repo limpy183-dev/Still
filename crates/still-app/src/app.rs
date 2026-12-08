@@ -105,6 +105,7 @@ pub struct App {
     write_queue: tokio::sync::Mutex<()>,
     login: RefCell<Option<(bool, PathBuf)>>,
     download_url: RefCell<Option<String>>,
+    download_digest: RefCell<Option<String>>,
     polling: Cell<bool>,
     sent_revision: RefCell<Option<Value>>,
 }
@@ -151,6 +152,7 @@ pub fn run(mode: Mode, prefs: Preferences, ui: Ui, rx: UnboundedReceiver<CoreMsg
             write_queue: tokio::sync::Mutex::new(()),
             login: RefCell::new(None),
             download_url: RefCell::new(None),
+            download_digest: RefCell::new(None),
             polling: Cell::new(false),
             sent_revision: RefCell::new(None),
         });
@@ -343,10 +345,7 @@ impl App {
             "start" => self.start_session(arg(0), false).await,
             "requestUnlock" | "cancelUnlock" | "end" => self.session_command(name, arg(0).as_str()).await,
             "checkForUpdates" => self.check_for_updates().await,
-            "downloadUpdate" => {
-                win::open_url(&domain::update_url(self.download_url.borrow().as_deref()));
-                Ok(Value::Null)
-            }
+            "downloadUpdate" => self.install_update().await,
             "exportHistory" => self.export_history().await,
             "exportBackup" => backup::export(self).await,
             "importBackup" => backup::import(self).await,
@@ -887,7 +886,30 @@ impl App {
             })
         });
         *self.download_url.borrow_mut() = Some(domain::update_url(asset.and_then(|a| str_of(a.get("browser_download_url")))));
+        *self.download_digest.borrow_mut() = asset.and_then(|a| str_of(a.get("digest"))).map(str::to_string);
         Ok(json!({ "current": self.version(), "latest": latest, "newer": domain::newer_version(&latest, self.version()) }))
+    }
+
+    /// Downloads the newer Setup and runs it with `--update`: it closes Still, replaces it and opens it again.
+    /// A copy that is not the installed one (portable, a build folder) only opens the download in the browser.
+    async fn install_update(self: &Rc<Self>) -> Result<Value, String> {
+        let url = domain::update_url(self.download_url.borrow().as_deref());
+        let digest = self.download_digest.borrow().clone();
+        let installed = std::env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join(r"Programs\Still\Still.exe"));
+        let installed = installed.zip(std::env::current_exe().ok()).is_some_and(|(a, b)| a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy()));
+        let (true, Some(digest), true) = (installed, digest, url.ends_with(".exe")) else {
+            win::open_url(&url);
+            return Ok(Value::Null);
+        };
+        let failed = || "The update could not be downloaded. Check your connection and try again.".to_string();
+        let (status, _, body) = http_get(&url, Duration::from_secs(300), 100 << 20, "application/octet-stream").await.map_err(|_| failed())?;
+        if !(200..300).contains(&status) || !matches_digest(&body, &digest) {
+            return Err(failed());
+        }
+        let setup = std::env::temp_dir().join("Still-Update.exe");
+        tokio::fs::write(&setup, body).await.map_err(|e| e.to_string())?;
+        std::process::Command::new(&setup).arg("--update").spawn().map_err(|e| format!("The update could not be started. ({e})"))?;
+        Ok(Value::Null)
     }
 
     async fn export_history(self: &Rc<Self>) -> Result<Value, String> {
@@ -919,6 +941,13 @@ async fn run_schtasks(schtasks: &Path, args: &[&str]) -> Result<(), String> {
     }
 }
 
+/// GitHub publishes each release file's checksum as `sha256:<hex>`.
+fn matches_digest(bytes: &[u8], digest: &str) -> bool {
+    use sha2::{Digest, Sha256};
+    let hex: String = Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect();
+    digest.strip_prefix("sha256:").is_some_and(|expected| expected.eq_ignore_ascii_case(&hex))
+}
+
 /// A small blocking-HTTP helper run off the logic thread: `(status, content type, body)`.
 pub async fn http_get(url: &str, limit: Duration, max_bytes: u64, accept: &str) -> Result<(u16, String, Vec<u8>), String> {
     let (url, accept) = (url.to_string(), accept.to_string());
@@ -944,6 +973,14 @@ pub async fn http_get(url: &str, limit: Duration, max_bytes: u64, accept: &str) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_update_must_match_the_published_checksum() {
+        let abc = "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        assert!(matches_digest(b"abc", abc));
+        assert!(!matches_digest(b"abd", abc));
+        assert!(!matches_digest(b"abc", &abc[7..]));
+    }
 
     #[test]
     fn new_things_survive_an_older_still_rewriting_preferences() {

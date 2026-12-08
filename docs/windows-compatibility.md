@@ -45,7 +45,7 @@ Microsoft's [AppLocker requirements](https://learn.microsoft.com/en-us/windows/s
 | Website blocking and time limits | Companion files are extracted to a stable per-user directory. Native messaging is registered for Chrome/Edge. Current browsers and manual profile setup are required; policy refresh is browser-controlled. |
 | Alerts and notifications | Local time-zone/DST logic, bundled sounds and local media. Alert scheduling needs Still running or in the tray. Sleep does not wake the PC. Windows notification permissions, Focus Assist/Do Not Disturb, codecs, audio devices and secure screens can change delivery. |
 | Launch at sign-in | Uses the actual installed or portable executable path. Windows startup-app controls can override the setting. |
-| Offline operation and updates | Core local features work offline. Update checks report network failures. No automatic install or dependency download occurs at end-user startup. |
+| Offline operation and updates | Core local features work offline. Update checks report network failures. Startup checks GitHub for a newer version and stays quiet if it cannot reach it; nothing is downloaded or installed until you click Update. |
 | Signing | Release executables remain unsigned. SmartScreen/antivirus reputation prompts cannot be eliminated with a code change; trusted release signing requires a publisher certificate/signing service. |
 
 ## Verification

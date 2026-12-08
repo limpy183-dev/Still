@@ -1052,13 +1052,24 @@ function showAccessibility() {
   for (const [id, key] of [['reduced-motion', 'reducedMotion'], ['high-contrast', 'highContrast'], ['readable-font', 'readableFont'], ['strong-focus', 'strongFocus']]) $(`#${id}`).checked = prefs[key] === true;
 }
 
-$('#check-updates').onclick = () => act(async () => {
-  const button = $('#check-updates');
-  if (button.dataset.latest) return api.downloadUpdate();
+async function checkUpdates() {
   const { current, latest, newer } = await api.checkForUpdates();
-  $('#update-note').textContent = newer ? `Still ${latest} is ready. Run the downloaded installer to update; your data stays as it is.` : `You're up to date with Still ${current}.`;
-  if (newer) { button.dataset.latest = latest; button.textContent = `Download ${latest} ↗`; }
-}, $('#check-updates'));
+  $('#update-note').textContent = newer ? `Still ${latest} is ready. Updating closes Still for a moment; your data stays as it is.` : `You're up to date with Still ${current}.`;
+  if (!newer) return;
+  $('#check-updates').dataset.latest = latest;
+  $('#check-updates').textContent = $('#update-button').textContent = `Update to ${latest}`;
+  $('#update-button').hidden = false;
+}
+// Still restarts when the download is in, so the buttons stay disabled after a successful start.
+async function installUpdate() {
+  const buttons = [$('#update-button'), $('#check-updates')];
+  buttons.forEach(button => { button.disabled = true; });
+  toast('Downloading the update. Still will restart by itself.');
+  try { await api.downloadUpdate(); setTimeout(() => buttons.forEach(button => { button.disabled = false; }), 15000); }
+  catch (error) { buttons.forEach(button => { button.disabled = false; }); toast(error.message, true); }
+}
+$('#update-button').onclick = installUpdate;
+$('#check-updates').onclick = () => $('#check-updates').dataset.latest ? installUpdate() : act(checkUpdates, $('#check-updates'));
 $('#export-history').onclick = () => act(async () => { if (await api.exportHistory()) toast('Your session history has been exported.'); }, $('#export-history'));
 $('#export-backup').onclick = () => act(async () => {
   const saved = await api.exportBackup();
@@ -1118,6 +1129,7 @@ async function init() {
 
   } catch (error) { toast('Still could not load: ' + error.message, true); }
   finally { await api.showWindow?.(); refreshRate(); }
+  checkUpdates().catch(() => {}); // offline is fine: Settings can check again
   // Artwork is cosmetic: Windows discovery must never hold up the usable UI.
   api.appIcons?.().then(enriched => {
     const icons = new Map(enriched.map(target => [target.path, target]));

@@ -78,6 +78,15 @@ fn main() {
         }
     }
     let ctx = Arc::new(Ctx::new(payload));
+    // "Update" inside Still runs this: no window, replace the installed copy and open it again.
+    if std::env::args().any(|a| a == "--update") {
+        ctx.state(); // chooses the install folder
+        if let Err(message) = ctx.install(false, &|_, _| {}) {
+            unsafe { MessageBoxW(None, &HSTRING::from(message), &HSTRING::from("Still Setup"), MB_OK | MB_ICONINFORMATION) };
+        }
+        ctx.finish(true); // after a failure this is the previous version, still in place
+        return;
+    }
     let busy = Arc::new(AtomicBool::new(false));
     let mut event_loop = EventLoopBuilder::<Ui>::with_user_event().build();
     let proxy: EventLoopProxy<Ui> = event_loop.create_proxy();

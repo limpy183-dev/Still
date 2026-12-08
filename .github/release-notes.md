@@ -1,6 +1,7 @@
-## What's new in v2.2.1
+## What's new in v2.2.2
 
-- **Time limits shows your websites first.** "A pause before you quit" now sits below "Your websites, your pace".
+- **Still updates itself.** It checks GitHub for a newer version when it opens. When there is one, click **Update** next to the date: Still downloads it, checks it against the published checksum, installs it and reopens. Your data stays as it is.
+- This starts with the release after this one: to get 2.2.2 itself, run the setup below.
 
 ## Install or update
 
