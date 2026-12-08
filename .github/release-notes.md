@@ -1,7 +1,7 @@
-## What's new in v2.2.2
+## What's new in v2.2.3
 
-- **Still updates itself.** It checks GitHub for a newer version when it opens. When there is one, click **Update** next to the date: Still downloads it, checks it against the published checksum, installs it and reopens. Your data stays as it is.
-- This starts with the release after this one: to get 2.2.2 itself, run the setup below.
+- **Updating cleans up after older versions.** Setup now removes the folders earlier installers left in your temporary files, and the unused browser files from Still 1.x in Still's data folder. Your preferences, alerts, to-dos and history stay.
+- On 2.2.2, click **Update** next to the date to get this one.
 
 ## Install or update
 

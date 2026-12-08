@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/still-core", "crates/still-app", "crates/still-guard", "crates/still-setup"]
 
 [workspace.package]
-version = "2.2.2"
+version = "2.2.3"
 edition = "2024"
 license = "MIT"
 authors = ["Still"]

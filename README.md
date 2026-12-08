@@ -19,11 +19,13 @@
 
 *The real Still interface in demo mode. Screenshots use sample data; preview mode never blocks apps or websites. Click any screenshot to open it at full size.*
 
-## New in Still 2.2.2
+## New in Still 2.2.3
 
-Still now checks for a new version when it opens, and **Update** next to the date installs it for you. [See the 2.2.2 release](https://github.com/limpy183-dev/Still/releases/tag/v2.2.2).
+Installing or updating Still now cleans up files that older versions left behind. [See the 2.2.3 release](https://github.com/limpy183-dev/Still/releases/tag/v2.2.3).
 
-Earlier, in 2.2.1: On **Time limits**, your websites now come first, with **a pause before you quit** below them. [See the 2.2.1 release](https://github.com/limpy183-dev/Still/releases/tag/v2.2.1).
+Earlier, in 2.2.2: Still checks for a new version when it opens, and **Update** next to the date installs it for you. [See the 2.2.2 release](https://github.com/limpy183-dev/Still/releases/tag/v2.2.2).
+
+In 2.2.1: On **Time limits**, your websites now come first, with **a pause before you quit** below them. [See the 2.2.1 release](https://github.com/limpy183-dev/Still/releases/tag/v2.2.1).
 
 In 2.2.0: Two optional ways to make giving in harder: **a pause before you quit** makes looser daily limits wait, and **a password someone else keeps** is needed to end a session early or loosen limits ([how they work](docs/user-guide.md#harder-to-undo)). Still Guard is also harder to tamper with. [See the 2.2.0 release](https://github.com/limpy183-dev/Still/releases/tag/v2.2.0).
 

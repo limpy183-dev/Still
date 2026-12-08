@@ -351,6 +351,40 @@ fn swap(staging: &Path, target: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Still's data folder. Electron named it after package.json "name", and Still keeps using it.
+fn user_data() -> PathBuf {
+    sandbox().map_or_else(|| env("APPDATA"), |root| root.join("AppData")).join("still-focus")
+}
+
+fn temp_dir() -> PathBuf {
+    sandbox().map_or_else(std::env::temp_dir, |root| root.join("Temp"))
+}
+
+/// What the Electron version's browser engine left in the data folder. Still's own files there are not listed.
+const ELECTRON_LEFTOVERS: [&str; 17] = [
+    "Cache", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache", "DawnWebGPUCache", "Local Storage", "Session Storage", "Network",
+    "blob_storage", "Shared Dictionary", "DIPS", "DIPS-wal", "declarative_performance_observer.db", "declarative_performance_observer.db-journal", "Local State", "Preferences",
+];
+
+fn remove_electron_leftovers(data: &Path) {
+    for name in ELECTRON_LEFTOVERS {
+        let path = data.join(name);
+        let _ = if path.is_dir() { std::fs::remove_dir_all(path) } else { std::fs::remove_file(path) };
+    }
+}
+
+/// Every Setup version leaves a `Still-Setup-<version>` web engine folder in Temp. `keep` is the one in use.
+fn remove_setup_folders(temp: &Path, keep: &str) {
+    for entry in std::fs::read_dir(temp).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let old = name.strip_prefix("Still-Setup-").is_some_and(|v| v != keep && !v.is_empty() && v.chars().all(|c| c.is_ascii_digit() || c == '.'));
+        if old {
+            let _ = std::fs::remove_dir_all(entry.path().join("WebView2"));
+            let _ = std::fs::remove_dir(entry.path()); // only if nothing else is in it
+        }
+    }
+}
+
 /// What the page needs to know, plus the choices that later steps depend on.
 #[derive(Default)]
 struct Chosen {
@@ -411,6 +445,8 @@ impl Ctx {
         std::fs::write(staging.join(UNINSTALLER), &payload.program).map_err(|e| e.to_string())?;
         report("Putting everything in place…", 96.0);
         swap(&staging, &dir)?;
+        remove_electron_leftovers(&user_data());
+        remove_setup_folders(&temp_dir(), self.version());
         register(&dir, size)?;
         let target = dir.join("Still.exe");
         write_shortcut(&start_menu_link(), &target, &dir)?;
@@ -458,13 +494,13 @@ impl Ctx {
         }
         if data {
             report("Removing your data…", 65.0);
-            // Electron named the data folder after package.json "name", and Still keeps using it.
-            delete_directory(&sandbox().map_or_else(|| env("APPDATA"), |root| root.join("AppData")).join("still-focus"))?;
+            delete_directory(&user_data())?;
             for browser in [r"Google\Chrome", r"Microsoft\Edge"].into_iter().filter(|_| real_machine) {
                 let _ = hkcu.delete_subkey_all(format!(r"Software\{browser}\NativeMessagingHosts\app.still.focus"));
             }
         }
         report("Removing Still…", 80.0);
+        remove_setup_folders(&temp_dir(), self.version());
         let me = std::env::current_exe().unwrap_or_default();
         for entry in std::fs::read_dir(&dir).map_err(|e| e.to_string())?.flatten() {
             let path = entry.path();
@@ -578,6 +614,25 @@ mod tests {
         assert!(extract(&evil, &target, &|_, _| {}).is_err(), "zip-slip is refused");
         assert!(!target.parent().unwrap().join("outside.txt").exists());
         let _ = std::fs::remove_dir_all(&target);
+    }
+
+    #[test]
+    fn cleanup_removes_only_leftovers() {
+        let root = std::env::temp_dir().join(format!("Still-cleanup-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let file = |path: &str| {
+            std::fs::create_dir_all(root.join(path).parent().unwrap()).unwrap();
+            std::fs::write(root.join(path), "x").unwrap();
+        };
+        let gone = ["data/GPUCache/a", "data/Preferences", "temp/Still-Setup-2.1.3/WebView2/a"];
+        let kept = ["data/preferences.json", "data/alert-media/a", "temp/Still-Setup-2.2.3/WebView2/a", "temp/Still-Setup-2.0.0/notes.txt", "temp/Still-Setup-notes/WebView2/a"];
+        gone.into_iter().chain(kept).for_each(file);
+        remove_electron_leftovers(&root.join("data"));
+        remove_setup_folders(&root.join("temp"), "2.2.3");
+        assert!(gone.iter().all(|p| !root.join(p).exists()));
+        assert!(!root.join("temp/Still-Setup-2.1.3").exists());
+        assert!(kept.iter().all(|p| root.join(p).exists()));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

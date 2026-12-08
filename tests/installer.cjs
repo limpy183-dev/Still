@@ -30,7 +30,12 @@ const heading = page => page.locator('#heading').innerText();
 (async () => {
   const install = path.join(sandbox, 'Programs', 'Still');
   try {
-    // 1. First install.
+    // 1. First install, over what older versions left behind.
+    const leftovers = [path.join(sandbox, 'AppData', 'still-focus', 'GPUCache'), path.join(sandbox, 'Temp', 'Still-Setup-0.0.1')];
+    const preferences = path.join(sandbox, 'AppData', 'still-focus', 'preferences.json');
+    fs.mkdirSync(leftovers[0], { recursive: true });
+    fs.mkdirSync(path.join(leftovers[1], 'WebView2'), { recursive: true });
+    fs.writeFileSync(preferences, '{}');
     let app = await open(setup);
     assert.equal(await heading(app.page), 'Make room for focus.');
     assert.equal(await app.page.locator('#locationText').innerText(), install);
@@ -39,6 +44,7 @@ const heading = page => page.locator('#heading').innerText();
     await app.page.waitForFunction(() => document.querySelector('#heading').textContent === 'All set.', null, { timeout: 60000 });
     for (const file of ['Still.exe', 'guard/Still.Guard.exe', 'guard/policy.ps1', 'Uninstall Still.exe', 'LICENSE']) assert.ok(fs.existsSync(path.join(install, file)), file + ' is installed');
     assert.ok(fs.existsSync(path.join(sandbox, 'Start Menu', 'Still Focus.lnk')) && fs.existsSync(path.join(sandbox, 'Desktop', 'Still.lnk')), 'shortcuts');
+    assert.ok(!leftovers.some(folder => fs.existsSync(folder)) && fs.existsSync(preferences), 'old leftovers removed, preferences kept');
     const key = registry();
     assert.match(key, new RegExp(`DisplayVersion\\s+REG_SZ\\s+${version.replaceAll('.', '\\.')}`));
     assert.ok(key.includes('InstallLocation') && key.includes('UninstallString') && key.includes('EstimatedSize'), 'uninstall entry');
